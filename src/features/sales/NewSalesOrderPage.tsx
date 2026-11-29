@@ -51,13 +51,13 @@ export function NewSalesOrderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inv.data === null, method]);
 
-  // Customer defaults: ship-to state, email, on-account terms, BYU discount.
+  // Customer defaults: ship-to state, email, on-account terms. (The BYU discount
+  // needs the BYU code since 027; it is no longer picked automatically.)
   useEffect(() => {
     if (!customer) return;
     setShipState(customer.state ?? '');
     setEmail(customer.email ?? '');
     setPayment(customer.terms_days > 0 ? 'account' : 'card');
-    if (customer.is_byu && discount.type === 'none') setDiscount({ ...discount, type: 'byu' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer?.id]);
 

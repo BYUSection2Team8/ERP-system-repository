@@ -42,7 +42,12 @@ export function addDays(isoDate: string, days: number): string {
 
 /** <input type="datetime-local"> value for "now" in the browser's time zone. */
 export function nowLocalInput(): string {
-  const d = new Date();
+  return toLocalInput(new Date());
+}
+
+/** <input type="datetime-local"> value for a time, rounded up to the next whole minute. */
+export function toLocalInput(t: Date): string {
+  const d = new Date(Math.ceil(t.getTime() / 60000) * 60000);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
 }
@@ -68,7 +73,7 @@ async function loadRef(): Promise<ProductionRefData> {
     c.from('reason_codes').select('*').eq('category', 'scrap').eq('is_active', true).order('sort_order').then(unwrap<ReasonCode[]>),
     c.from('v_bom_per_unit').select('*').then(unwrap<BomLine[]>),
     c.from('v_item_standard_cost').select('*').then(unwrap<StandardCost[]>),
-    c.from('settings').select('key, value').in('key', ['labor_rate', 'setup_minutes_per_plate', 'cleanup_minutes_per_plate']).then(unwrap<Setting[]>),
+    c.from('settings').select('key, value').in('key', ['labor_rate', 'setup_minutes_per_plate', 'cleanup_minutes_per_plate', 'printer_count']).then(unwrap<Setting[]>),
     c.rpc('machine_rate_per_hour').then((r) => Number(unwrap<number>(r) ?? 0)),
   ]);
   const bomMap = new Map<string, BomLine[]>();

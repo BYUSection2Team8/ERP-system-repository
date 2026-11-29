@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import type { Customer, Quote, SoStatus } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
+import { loadCustomerDates, type CustomerDate } from '../inventory/availableDates';
 
 // Data for the customer portal. Customers cannot read stock movements, so
 // availability comes from the portal_catalog() database function, and screens
@@ -34,6 +35,8 @@ export interface Variant {
   stocking_policy: CatalogRow['stocking_policy'];
   /** location_id -> row */
   at: Map<string, CatalogRow>;
+  /** How the estimated date is made up (027), when the item is short somewhere. */
+  when?: CustomerDate;
 }
 
 export interface Family {
@@ -73,6 +76,9 @@ async function loadCatalog() {
     }
     v.at.set(r.location_id, r);
   }
+  const short = [...variants.values()].filter((v) => [...v.at.values()].some((r) => Number(r.qty_available) <= 0));
+  const dates = await loadCustomerDates(short.map((v) => v.item_id));
+  for (const v of short) v.when = dates.get(v.item_id);
   // Campus counter first: that is the usual pickup spot.
   const locs = [...locations.values()].sort((a, b) => (a.code === 'CAMPUS' ? -1 : b.code === 'CAMPUS' ? 1 : a.name.localeCompare(b.name)));
   return { families: [...families.values()], variants, locations: locs, customer };
@@ -129,6 +135,7 @@ async function loadOrders() {
   return {
     orders,
     backorders,
+    dates: await loadCustomerDates(backorders.map((b) => b.item_id)),
     itemName: new Map(items.map((i) => [i.id, i.name])),
     locationName: new Map(locations.map((l) => [l.id, l.name])),
   };

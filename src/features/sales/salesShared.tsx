@@ -264,11 +264,13 @@ export interface DiscountChoice {
   type: DiscountType;
   pct: string; // manual only, in percent (e.g. "15")
   reason: string; // manual only
+  code: string; // promo only: the applied code (BYU, …)
 }
 
-export const noDiscount: DiscountChoice = { type: 'none', pct: '', reason: '' };
+export const noDiscount: DiscountChoice = { type: 'none', pct: '', reason: '', code: '' };
 
 export function discountPayload(d: DiscountChoice): Record<string, unknown> {
+  if (d.type === 'promo') return d.code ? { discount_type: 'promo', promo_code: d.code } : { discount_type: 'none' };
   if (d.type !== 'manual') return { discount_type: d.type };
   return {
     discount_type: 'manual',
@@ -293,6 +295,9 @@ export function DiscountPicker({
   isByu: boolean;
 }) {
   const businessOk = units >= settings.businessMinUnits;
+  const [draft, setDraft] = useState(value.code);
+  useEffect(() => setDraft(value.code), [value.code]);
+  const apply = () => onChange({ ...value, type: 'promo', code: draft.trim() });
   return (
     <fieldset className="discount">
       <legend>Discount (one per order)</legend>
@@ -301,8 +306,8 @@ export function DiscountPicker({
           <input type="radio" checked={value.type === 'none'} onChange={() => onChange({ ...value, type: 'none' })} /> None
         </label>
         <label className="check">
-          <input type="radio" checked={value.type === 'byu'} onChange={() => onChange({ ...value, type: 'byu' })} />
-          BYU student {pct(settings.byuPct)}
+          <input type="radio" checked={value.type === 'promo'} onChange={() => onChange({ ...value, type: 'promo' })} />
+          Code (BYU = {pct(settings.byuPct)} for students)
           {isByu && <span className="badge ok">customer is BYU</span>}
         </label>
         <label className="check" title={businessOk ? '' : `Needs ${settings.businessMinUnits}+ units`}>
@@ -318,6 +323,27 @@ export function DiscountPicker({
           <input type="radio" checked={value.type === 'manual'} onChange={() => onChange({ ...value, type: 'manual' })} /> Manual
         </label>
       </div>
+      {value.type === 'promo' && (
+        <div className="promo-row">
+          <label>
+            Discount code
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  apply();
+                }
+              }}
+              placeholder="e.g. BYU"
+              autoCapitalize="characters"
+            />
+          </label>
+          <button type="button" className="btn" disabled={!draft.trim()} onClick={apply}>Apply</button>
+          {value.code && <span className="small muted">Code {value.code.toUpperCase()} applied. Check the student ID for BYU.</span>}
+        </div>
+      )}
       {value.type === 'manual' && (
         <div className="form-row">
           <label>
