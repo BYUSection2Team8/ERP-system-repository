@@ -92,7 +92,7 @@ begin
   mo := create_production_order(par, 4);
   perform issue_production_order(mo, now());
   mo2 := report_print_failure(mo, 'SCRAP_WARPING', 2, now());
-  assert (select qty_good || '/' || qty_scrap from production_orders where id = mo) = '2/2', 'report failure with 2 good, early';
+  assert (select qty_good = 2 and qty_scrap = 2 from production_orders where id = mo), 'report failure with 2 good, early';
   assert mo2 is not null, 'reprint created';
   v_ok := false;
   begin perform complete_production_order(mo2, 2, 0, null, now());
