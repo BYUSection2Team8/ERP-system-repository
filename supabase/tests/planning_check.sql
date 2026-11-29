@@ -52,7 +52,8 @@ begin
   assert r.order_cost = 60 and r.order_cost_source = 'supplier', format('supplier S: %s %s', r.order_cost, r.order_cost_source);
   e2 := r.eoq;
   assert abs(e2 - 2 * e1) <= 0.02, format('4x the ordering cost doubles EOQ: %s -> %s', e1, e2);
-  assert (select order_cost_source from v_reorder_plan where item_id = par) = 'setup', 'made items use the setup cost';
+  -- (Reorder planning lists stocked made items only; PLCHK-P is made to order.)
+  assert (select order_cost_source from v_reorder_plan where sku = 'DRG-RED') = 'setup', 'made items use the setup cost';
 
   -- ------------------------------------------------ 2) MRP periods and forecast
   so := create_sales_order(jsonb_build_object('customer_id', v_cust, 'need_date', v_today + 3,
