@@ -4,6 +4,7 @@ import { Logo } from './Logo';
 import { useAuth } from '../features/auth/AuthProvider';
 import { LiveIndicator } from './LiveIndicator';
 import { DatabaseSwitch } from './DatabaseSwitch';
+import { ReorderBell } from './ReorderBell';
 
 const sectionOrder: AppRoute['section'][] = [
   'Overview',
@@ -48,6 +49,7 @@ export function Layout() {
           )}
           <DatabaseSwitch compact />
           <LiveIndicator />
+          {role === 'staff' && <ReorderBell />}
           <span className="muted">{fullName ?? session?.user.email}</span>
           <button className="btn" onClick={signOut}>
             Sign out

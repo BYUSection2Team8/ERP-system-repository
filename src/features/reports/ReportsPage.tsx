@@ -7,7 +7,7 @@ import type { Availability, Item, Location } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
 import { addDays, localToday, pctText } from '../production/productionShared';
 import { loadReorderPlan, n, reorderTables, type ReorderRow } from '../purchasing/reorderShared';
-import { BarChart, DateRange, shortDate } from './reportsShared';
+import { BarChart, DateRange, NamedBars, shortDate } from './reportsShared';
 import { ShowMath } from '../../app/ShowMath';
 import { PatternsReport } from './PatternsReport';
 
@@ -246,12 +246,12 @@ function TopSellersReport({ from, to, range }: { from: string; to: string; range
       {data && rows.length === 0 && <p className="muted">Nothing was sold in this period.</p>}
       {data && rows.length > 0 && (
         <>
-          <BarChart
+          <NamedBars
             title="Top sellers"
-            format={by === 'units' ? (v) => v.toFixed(0) : (v) => `$${v.toFixed(0)}`}
+            format={by === 'units' ? (v) => v.toLocaleString() : (v) => money(v)}
             bars={top.map((r, i) => ({
               key: r.item_id,
-              label: `#${i + 1}`,
+              label: r.name,
               value: Number(r[key]),
               tooltip: `#${i + 1} ${r.name}: ${by === 'units' ? `${Number(r.units_sold)} units` : money(r[key])}`,
             }))}

@@ -64,6 +64,10 @@ export function NewPurchaseOrderPage() {
   const parsed = lines.map((l) => ({ ...l, n: Number(l.qty), c: Number(l.unit_cost) }));
   const valid = supplier && parsed.length > 0 && parsed.every((l) => l.n > 0 && l.c >= 0 && Number.isFinite(l.n) && Number.isFinite(l.c));
   const total = parsed.reduce((s, l) => s + (l.n > 0 ? l.n * l.c : 0), 0);
+  // Same rule as send_purchase_order: the longest lead time among the lines.
+  const leadDays = lines.length
+    ? Math.max(...lines.map((l) => data.items.get(l.item_id)?.lead_time_days ?? priceList.find((p) => p.item_id === l.item_id)?.lead_time_days ?? supplier?.quoted_lead_days ?? 0))
+    : supplier?.quoted_lead_days ?? 0;
 
   async function submit() {
     if (!valid) return;
@@ -123,7 +127,7 @@ export function NewPurchaseOrderPage() {
         {supplier && (
           <>
             <p className="muted small">
-              Expected receipt if sent today: <strong>{date(addDays(localToday(), supplier.quoted_lead_days))}</strong> (today + {supplier.quoted_lead_days}-day quoted lead time).
+              Expected receipt if sent today: <strong>{date(addDays(localToday(), leadDays))}</strong> (today + {leadDays}-day lead time{lines.length > 1 ? ', the longest on this order' : ''}).
               Payment: {supplier.payment_terms}{supplier.terms_days > 0 ? ` — each receipt becomes a bill due ${supplier.terms_days} days after it arrives.` : ' — paid automatically when received.'}
             </p>
             <label>
