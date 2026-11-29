@@ -92,8 +92,10 @@ begin
   assert exists (select 1 from inventory_txn where source_type = 'adjustment'), 'cycle counts and adjustments';
 
   -- ------------------------------------------------- MRP has work to plan
-  assert (select count(*) from sales_orders where status = 'placed' and need_date > (now() at time zone 'America/Denver')::date) >= 5,
-    'open orders with future need dates for MRP';
+  -- Measured from the day the history ends, so it stays true as those dates pass on a used database.
+  assert (select count(*) from sales_orders
+           where need_date > (select value::date from settings where key = 'history_generated_through')) >= 5,
+    'orders with need dates after the history ends, for MRP';
 
   -- ----------------------------------------------- the books are consistent
   assert (select sum(debit) from ledger) = (select sum(credit) from ledger), 'ledger balances';
