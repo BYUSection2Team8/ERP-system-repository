@@ -45,6 +45,16 @@ export function SalesOrderDetailPage() {
   }
 
   const short = order.status === 'placed' ? lines.filter((l) => Number(l.qty) - Number(l.qty_fulfilled) > (data.stock.get(l.item_id)?.on_hand ?? 0)) : [];
+  // Lines with enough on hand that are still backordered: the stock is promised to earlier orders (first come, first served).
+  const promised = order.status === 'placed'
+    ? lines.filter((l) => !short.some((s) => s.id === l.id) && backorders.some((b) => b.so_line_id === l.id))
+    : [];
+  const lineNote = (l: (typeof lines)[number]) => {
+    const b = backorders.find((x) => x.so_line_id === l.id);
+    const why = staffBreakdown(breakdown.get(l.item_id));
+    return b?.est_available_date ? `, est. ${date(b.est_available_date)}${why ? `: ${why}` : ''}` : '';
+  };
+  const cancelReasonOk = cancelReason.trim().length > 0;
   const isAccount = order.payment_method === 'account';
 
   return (
@@ -82,13 +92,17 @@ export function SalesOrderDetailPage() {
             <div className="notice warn">
               <strong>Backordered.</strong> {location.name} is short:{' '}
               {short
-                .map((l) => {
-                  const b = backorders.find((x) => x.so_line_id === l.id);
-                  const why = staffBreakdown(breakdown.get(l.item_id));
-                  return `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)}${b?.est_available_date ? `, est. ${date(b.est_available_date)}${why ? `: ${why}` : ''}` : ''})`;
-                })
+                .map((l) => `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)}${lineNote(l)})`)
                 .join('; ')}
               . Fulfill when stock arrives, or <Link to="/inventory/transfer">transfer stock</Link> here.
+            </div>
+          ) : promised.length > 0 ? (
+            <div className="notice warn">
+              <strong>Backordered.</strong> {location.name} has the stock, but it is promised to earlier orders:{' '}
+              {promised
+                .map((l) => `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)} on hand${lineNote(l)})`)
+                .join('; ')}
+              . Fulfilling now takes that stock and moves the earlier orders back.
             </div>
           ) : (
             <p className="muted">All lines are in stock at {location.name}. Fulfilling takes the stock out and posts the sale to the ledger.</p>
@@ -99,7 +113,7 @@ export function SalesOrderDetailPage() {
               disabled={busy !== null || short.length > 0}
               onClick={() => act('fulfill', 'fulfill_sales_order', { p_so_id: order.id }, `${order.order_no} fulfilled: stock taken and the sale posted.`)}
             >
-              {busy === 'fulfill' ? 'Fulfilling…' : order.fulfillment_method === 'ship' ? 'Fulfill (ship)' : 'Fulfill (hand over)'}
+              {busy === 'fulfill' ? 'Fulfilling…' : `${promised.length > 0 ? 'Fulfill anyway' : 'Fulfill'} (${order.fulfillment_method === 'ship' ? 'ship' : 'hand over'})`}
             </button>
             {!cancelling ? (
               <button className="btn" disabled={busy !== null} onClick={() => setCancelling(true)}>Cancel order…</button>
@@ -108,11 +122,15 @@ export function SalesOrderDetailPage() {
                 className="inline-form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void act('cancel', 'cancel_sales_order', { p_so_id: order.id, p_reason: cancelReason.trim() || null }, `${order.order_no} cancelled.`);
+                  if (!cancelReasonOk) {
+                    setResult({ ok: false, text: 'Type a reason for cancelling.' });
+                    return;
+                  }
+                  void act('cancel', 'cancel_sales_order', { p_so_id: order.id, p_reason: cancelReason.trim() }, `${order.order_no} cancelled.`);
                 }}
               >
-                <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Reason (e.g. customer changed plans)" autoFocus />
-                <button className="btn danger" disabled={busy !== null}>{busy === 'cancel' ? 'Cancelling…' : 'Confirm cancel'}</button>
+                <input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Reason (required, e.g. customer changed plans)" required autoFocus />
+                <button className="btn danger" disabled={busy !== null || !cancelReasonOk}>{busy === 'cancel' ? 'Cancelling…' : 'Confirm cancel'}</button>
                 <button type="button" className="btn link" onClick={() => setCancelling(false)}>Keep order</button>
               </form>
             )}
