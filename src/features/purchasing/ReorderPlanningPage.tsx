@@ -106,7 +106,7 @@ export function ReorderPlanningPage() {
           />
         )}
         <Stat label="At or below reorder point" value={below.length} tone={below.length ? 'warn' : undefined} hint={`${bySupplier.size} supplier(s), ${makeBelow.length} made item(s)`} />
-        <Stat label="Ordering cost per PO (S)" value={money(s.get('ordering_cost'))} hint={`Setup per production batch ${money(s.get('production_setup_cost'))}`} />
+        <Stat label="Default ordering cost per PO (S)" value={money(s.get('ordering_cost'))} hint={`Suppliers can have their own; setup per production batch ${money(s.get('production_setup_cost'))}`} />
         <Stat label="Carrying rate (H = cost × rate)" value={`${((s.get('carrying_rate_annual') ?? 0) * 100).toFixed(0)}% / yr`} hint={`Seasonal items ${((s.get('carrying_rate_seasonal') ?? 0) * 100).toFixed(0)}%`} />
         <Stat label="Service level z" value={n(s.get('service_level_z'))} hint="1.65 ≈ 95% in stock during lead time" />
       </div>
@@ -224,6 +224,7 @@ export function ReorderPlanningPage() {
                         <div className="math">
                           √(2×{n(r.annual_demand, 0)}×{money(r.order_cost)}÷{unitCost(r.holding_cost_unit)})
                           {Number(r.pack) !== 1 && <> = {n(r.eoq_units, 0)} {r.purchase_uom}</>}
+                          <div>S = {r.order_cost_source === 'supplier' ? `${r.supplier_name}'s ordering cost` : r.order_cost_source === 'setup' ? 'setup per batch' : 'default ordering cost'}</div>
                         </div>
                       )}
                     </td>

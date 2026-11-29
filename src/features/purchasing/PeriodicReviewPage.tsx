@@ -24,12 +24,13 @@ interface Review {
 
 async function load() {
   const c = db();
-  const [plan, status, reviews] = await Promise.all([
+  const [plan, status, reviews, drafts] = await Promise.all([
     loadReorderPlan(),
     c.from('v_review_status').select('*').single().then(unwrap<ReviewStatus>),
     c.from('inventory_reviews').select('*').order('reviewed_at', { ascending: false }).limit(10).then(unwrap<Review[]>),
+    c.from('purchase_orders').select('id', { count: 'exact', head: true }).eq('status', 'draft').then((r) => r.count ?? 0),
   ]);
-  return { ...plan, status, reviews };
+  return { ...plan, status, reviews, drafts };
 }
 
 export function PeriodicReviewPage() {
@@ -87,6 +88,12 @@ export function PeriodicReviewPage() {
         <Stat label="Selected to order" value={chosen.length} hint={`${suppliers.size} supplier(s)`} />
       </div>
 
+      <div className="card muted small">
+        <strong>Catch counting mistakes first.</strong> Every order (and every auto-reorder draft) trusts the on-hand number. Before sending, use
+        {' '}<em>Count shelf</em> on anything that looks off: the count posts the difference with a reason, and this list updates by itself.
+        {data.drafts > 0 && <> There {data.drafts === 1 ? 'is' : 'are'} <Link to="/purchasing?tab=draft">{data.drafts} draft purchase order{data.drafts === 1 ? '' : 's'}</Link> waiting for approval (drafts don't count as on order yet).</>}
+      </div>
+
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
 
       {rows.length === 0 ? (
@@ -117,7 +124,8 @@ export function PeriodicReviewPage() {
                       }} />
                   </td>
                   <td>
-                    <Link to={`/inventory/item/${r.item_id}`}>{r.name}</Link>
+                    <Link to={`/inventory/item/${r.item_id}`}>{r.name}</Link>{' '}
+                    <Link className="small" to={`/inventory/adjust?item=${r.item_id}`} title="Count the shelf first: a wrong on-hand number means a wrong order (and wrong auto-reorder drafts)">Count shelf</Link>
                     <div className="math">{n(r.avg_daily)}×({r.review_interval_days}+{r.lead_days}) + {n(r.z)}×{n(r.sd_daily)}×√{r.review_interval_days + r.lead_days}</div>
                   </td>
                   <td>{r.supplier_name}</td>

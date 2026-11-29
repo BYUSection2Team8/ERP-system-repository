@@ -371,6 +371,8 @@ export interface Supplier {
   terms_days: number;
   notes: string | null;
   is_active: boolean;
+  /** Cost to place one PO with this supplier (S in EOQ); null = the ordering_cost setting (028). */
+  ordering_cost: number | null;
 }
 
 export interface ItemSupplier {

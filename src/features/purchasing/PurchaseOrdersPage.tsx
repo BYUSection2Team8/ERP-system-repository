@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import { date, money } from '../../lib/format';
@@ -52,7 +52,8 @@ async function load(tab: Tab) {
 }
 
 export function PurchaseOrdersPage() {
-  const [tab, setTab] = useState<Tab>('open');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(tabs.find((t) => t.key === params.get('tab'))?.key ?? 'open');
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
   const { data, error, loading } = useLiveQuery(() => load(tab), ['purchase_orders', 'purchase_order_lines', 'po_receipts', 'supplier_payments'], [tab]);

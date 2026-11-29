@@ -47,6 +47,8 @@ export interface ReorderRow {
   order_up_to: number;
   review_units: number | null;
   review_qty: number | null;
+  /** Where S came from (028): the supplier's own cost, the default setting, or the production setup cost. */
+  order_cost_source?: 'supplier' | 'default' | 'setup';
 }
 
 export async function loadReorderPlan() {

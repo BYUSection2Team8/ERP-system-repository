@@ -22,6 +22,7 @@ const blank: Form = {
   terms_days: 30,
   notes: '',
   is_active: true,
+  ordering_cost: null,
 };
 
 async function load(id: string | undefined) {
@@ -75,8 +76,10 @@ export function SupplierDetailPage() {
         address: form.address?.trim() || null,
         notes: form.notes?.trim() || null,
         quoted_lead_days: Math.max(0, Math.round(Number(form.quoted_lead_days))),
+        ordering_cost: form.ordering_cost === null || String(form.ordering_cost) === '' ? null : Number(form.ordering_cost),
       };
       if (!row.name) throw new Error('Enter the supplier name.');
+      if (row.ordering_cost !== null && !(row.ordering_cost >= 0)) throw new Error('Ordering cost must be zero or more (or blank for the default).');
       if (isNew) {
         const created = await db().from('suppliers').insert(row).select('id').single().then(unwrap<{ id: string }>);
         navigate(`/suppliers/${created.id}`, { replace: true });
@@ -167,6 +170,17 @@ export function SupplierDetailPage() {
             <label>
               Quoted lead time (days)
               <input type="number" min={0} step={1} value={form.quoted_lead_days} onChange={(e) => set('quoted_lead_days', Number(e.target.value))} />
+            </label>
+            <label title="What it costs to place and receive one order with this supplier (paperwork, minimum-order or delivery fees). Used as S in EOQ. Blank = the default in Settings.">
+              Ordering cost per PO ($)
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                value={form.ordering_cost ?? ''}
+                placeholder="Default"
+                onChange={(e) => set('ordering_cost', e.target.value === '' ? null : Number(e.target.value))}
+              />
             </label>
             <label>
               Payment terms
