@@ -516,7 +516,8 @@ interface FailureRow {
   scrap_cost: number;
 }
 
-function FailureTable({ rows, first, rateNote }: { rows: FailureRow[]; first: string; rateNote: string }) {
+/** `ordersOf`: denominator for "Orders with failures" when every row's own count would be all failed orders (by reason). */
+function FailureTable({ rows, first, rateNote, ordersOf }: { rows: FailureRow[]; first: string; rateNote: string; ordersOf?: number }) {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -534,7 +535,7 @@ function FailureTable({ rows, first, rateNote }: { rows: FailureRow[]; first: st
           {rows.map((r) => (
             <tr key={r.key}>
               <td>{r.label}</td>
-              <td className="num">{r.failed_orders} <span className="muted small">of {r.orders}</span></td>
+              <td className="num">{r.failed_orders} <span className="muted small">of {ordersOf ?? r.orders}</span></td>
               <td className="num">{Number(r.units_scrapped).toLocaleString()} <span className="muted small">of {Number(r.units_started).toLocaleString()}</span></td>
               <td className={`num ${Number(r.scrap_rate) >= 0.08 ? 'bad strong' : ''}`}>{pctText(r.scrap_rate)}</td>
               <td className="num">{qty(r.wasted_grams ?? 0, 'g')}</td>
@@ -585,7 +586,7 @@ function FailureReport({ from, to, range }: { from: string; to: string; range: R
             }))}
           />
           <h2>By failure reason</h2>
-          <FailureTable rows={reasons} first="Reason" rateNote="Units scrapped for this reason ÷ all units started" />
+          <FailureTable rows={reasons} first="Reason" rateNote="Units scrapped for this reason ÷ all units started" ordersOf={total.orders} />
           <h2>By product</h2>
           <FailureTable rows={by('product').sort(sortRate)} first="Product" rateNote="Units scrapped ÷ units started for this product" />
           <h2>By color</h2>

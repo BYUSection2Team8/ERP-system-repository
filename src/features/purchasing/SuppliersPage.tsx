@@ -50,6 +50,9 @@ export function SuppliersPage() {
   const counts = { Keep: 0, Watch: 0, Replace: 0 } as Record<string, number>;
   for (const s of data ?? []) counts[s.rating] = (counts[s.rating] ?? 0) + 1;
   const owed = (data ?? []).reduce((s, r) => s + Number(r.amount_owed), 0);
+  // Suppliers with no delivered POs cannot be scored yet: list them last instead of mixing blanks into the ranking.
+  const rows = [...(data ?? [])].sort((a, b) => Number(a.pos_delivered === 0) - Number(b.pos_delivered === 0));
+  const unrated = counts['No history'] ?? 0;
 
   return (
     <div>
@@ -68,6 +71,12 @@ export function SuppliersPage() {
             <Stat label="Replace (below 60)" value={counts.Replace ?? 0} tone={counts.Replace ? 'bad' : undefined} />
             <Stat label="Owed to suppliers" value={money(owed)} hint={<Link to="/purchasing">Bills to pay</Link>} />
           </div>
+          {unrated > 0 && (
+            <p className="muted small">
+              {unrated} supplier{unrated === 1 ? ' has' : 's have'} no delivered purchase orders yet, so {unrated === 1 ? 'it is' : 'they are'} listed
+              last and rated after the first PO is received.
+            </p>
+          )}
 
           <div className="table-wrap">
             <table className="table">
@@ -87,7 +96,7 @@ export function SuppliersPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((s) => (
+                {rows.map((s) => (
                   <tr key={s.supplier_id} className="clickable" onClick={() => navigate(`/suppliers/${s.supplier_id}`)}>
                     <td>
                       <Link to={`/suppliers/${s.supplier_id}`} onClick={(e) => e.stopPropagation()} className="strong">{s.name}</Link>
@@ -109,7 +118,10 @@ export function SuppliersPage() {
                     <td>{s.terms_days === 0 ? <span className="muted">paid at purchase</span> : date(s.next_due_date)}</td>
                     <td className="num">{pct(s.paid_on_time_rate)}</td>
                     <td className="num strong">{s.overall_score ?? '—'}</td>
-                    <td><RatingBadge rating={s.rating} /></td>
+                    <td>
+                      <RatingBadge rating={s.rating} />
+                      {s.pos_delivered === 0 && <div className="muted small">{s.open_pos > 0 ? 'first PO on the way' : 'no POs yet'}</div>}
+                    </td>
                   </tr>
                 ))}
               </tbody>

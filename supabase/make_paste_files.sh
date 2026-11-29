@@ -30,6 +30,7 @@ checks=(
   supabase/tests/supplier_items_check.sql
   supabase/tests/finish_dates_check.sql
   supabase/tests/planning_check.sql
+  supabase/tests/cancel_reason_check.sql
   supabase/tests/patterns_check.sql
 )
 
