@@ -56,6 +56,7 @@ declare
   -- open A/R or work in process of its own.
   v_ar0  numeric := coalesce((select balance from v_account_balances where code = '1100'), 0);
   v_wip0 numeric := coalesce((select balance from v_account_balances where code = '1250'), 0);
+  v_adj0 numeric := coalesce((select balance from v_account_balances where code = '5200'), 0);
 begin
   -- ---------------------------------------------------------------- setup
   insert into suppliers (name, quoted_lead_days, payment_terms, terms_days)
@@ -231,7 +232,7 @@ begin
   -- ------------------------------------------------------ adjustments / cycle count
   perform count_inventory(fg, v_ff, 3);
   assert (select qty_on_hand from v_availability where item_id = fg and location_id = v_ff) = 3, 'count set on hand to 3';
-  assert (select balance from v_account_balances where code = '5200') > 0, 'realized loss recorded';
+  assert (select balance from v_account_balances where code = '5200') > v_adj0, 'realized loss recorded';
   perform pg_temp.expect_error(format('select adjust_inventory(%L, %L, -1, %L)', fg, v_ff, 'NOPE'), '%reason code%');
   perform adjust_inventory(fg, v_qa, -1, 'ADJ_QA_SCRAP', 'failed inspection');
   assert coalesce((select qty_on_hand from v_availability where item_id = fg and location_id = v_qa), 0) = 0, 'QA hold cleared';
