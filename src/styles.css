@@ -336,6 +336,31 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .chart-fill { fill: var(--teal-dark); }
 .chart-fill.negative { fill: #9aa6b8; }
 .chart-bar:hover .chart-fill { fill: var(--navy-2); }
+.named-bars { display: flex; flex-direction: column; gap: 0.35rem; }
+.named-bar { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr) 6.5rem; align-items: center; gap: 0.6rem; font-size: 0.85rem; }
+.named-bar-track { height: 14px; display: flex; }
+.named-bar-fill { background: var(--teal-dark); border-radius: 0 4px 4px 0; min-width: 2px; }
+.named-bar-fill.negative { background: #9aa6b8; }
+.named-bar:hover .named-bar-fill { background: var(--navy-2); }
+.named-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .named-bar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.15rem; }
+  .named-bar-track { grid-column: 1 / -1; grid-row: 2; }
+}
+.bell { position: relative; }
+.bell-button { position: relative; background: none; border: 0; padding: 0.25rem; cursor: pointer; color: var(--navy); display: inline-flex; }
+.bell-count { position: absolute; top: -2px; right: -6px; min-width: 1.15rem; padding: 0 0.25rem; border-radius: 99px; background: var(--error-text); color: #fff; font-size: 0.7rem; font-weight: 700; line-height: 1.15rem; text-align: center; }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 20; width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(20, 40, 75, 0.18); padding: 0.6rem 0.8rem; text-align: left; }
+.bell-head { display: flex; justify-content: space-between; gap: 1rem; padding-bottom: 0.4rem; }
+.bell-panel ul { list-style: none; margin: 0; padding: 0; }
+.bell-panel li { border-top: 1px solid var(--border); }
+.bell-panel li a { display: flex; flex-direction: column; padding: 0.45rem 0.25rem; color: var(--text); text-decoration: none; font-size: 0.85rem; }
+.bell-panel li a:hover { background: #f3f8fc; }
+.bell-panel li.urgent { border-left: 3px solid var(--error-text); padding-left: 0.4rem; }
+@media (max-width: 760px) {
+  .bell { position: static; }
+  .bell-panel { left: 16px; right: 16px; top: auto; width: auto; }
+}
 .live { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.8rem; color: var(--muted); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #b3bccb; }
 .live.on .live-dot { background: #17a673; box-shadow: 0 0 0 3px rgba(23, 166, 115, 0.18); }

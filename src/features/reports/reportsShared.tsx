@@ -47,6 +47,24 @@ export interface Bar {
   tooltip: string;
 }
 
+/** Horizontal bars with a name beside each one, for ranked lists. */
+export function NamedBars({ bars, format, title }: { bars: Bar[]; format: (v: number) => string; title: string }) {
+  const max = Math.max(0, ...bars.map((b) => Math.abs(b.value))) || 1;
+  return (
+    <div className="card named-bars" role="list" aria-label={title}>
+      {bars.map((b) => (
+        <div key={b.key} className="named-bar" role="listitem" title={b.tooltip}>
+          <span className="named-bar-label">{b.label}</span>
+          <span className="named-bar-track">
+            <span className={b.value < 0 ? 'named-bar-fill negative' : 'named-bar-fill'} style={{ width: `${(Math.abs(b.value) / max) * 100}%` }} />
+          </span>
+          <span className="named-bar-value">{format(b.value)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
  * One-series bar chart (SVG). Bars grow from a zero baseline (negative values,
  * e.g. a day with only returns, hang below it). Each bar has a hover tooltip;

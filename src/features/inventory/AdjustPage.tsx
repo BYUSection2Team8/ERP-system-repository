@@ -41,6 +41,9 @@ export function AdjustPage() {
   const delta = amount === '' || Number.isNaN(n) ? null : mode === 'count' ? n - onHand : direction === 'remove' ? -n : n;
   const avgCost = item ? Number(valuation.get(item.id)?.avg_unit_cost ?? 0) : 0;
 
+  // "Other" needs a note so the movement history still says what happened.
+  const needsNote = effectiveReason === 'ADJ_OTHER' && !note.trim() && delta !== null && delta !== 0;
+
   let problem: string | null = null;
   if (item && amount !== '') {
     if (Number.isNaN(n) || n < 0) problem = 'Enter a number zero or above.';
@@ -161,15 +164,15 @@ export function AdjustPage() {
         )}
 
         <label>
-          Note (optional)
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Dropped two on the floor" />
+          {effectiveReason === 'ADJ_OTHER' ? 'Note (required for Other)' : 'Note (optional)'}
+          <input value={note} onChange={(e) => setNote(e.target.value)} required={needsNote} placeholder={effectiveReason === 'ADJ_OTHER' ? 'What happened?' : 'e.g. Dropped two on the floor'} />
         </label>
 
         {problem && <div className="notice warn">{problem}</div>}
         {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.text} {result.ok && item && <Link to={`/inventory/item/${item.id}`}>View item</Link>}</div>}
 
         <div>
-          <button className="btn primary" disabled={busy || !item || delta === null || !!problem || (mode === 'adjust' && delta === 0)}>
+          <button className="btn primary" disabled={busy || !item || delta === null || !!problem || needsNote || (mode === 'adjust' && delta === 0)}>
             {busy ? 'Posting…' : mode === 'count' ? 'Post count' : 'Post adjustment'}
           </button>
         </div>

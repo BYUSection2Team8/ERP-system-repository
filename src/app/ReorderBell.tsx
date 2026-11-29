@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { db, unwrap } from '../lib/db';
+import { date, qty } from '../lib/format';
+import { useLiveQuery } from '../lib/useLiveQuery';
+import { reorderTables, type ReorderRow } from '../features/purchasing/reorderShared';
+
+async function load() {
+  return db().from('v_reorder_plan').select('*').eq('below_reorder_point', true).order('name').then(unwrap<ReorderRow[]>);
+}
+
+/** Stock will not last until a new order could arrive. */
+function runsOutFirst(r: ReorderRow): boolean {
+  return Number(r.position) <= 0 || (r.days_of_supply !== null && Number(r.days_of_supply) < Number(r.lead_days));
+}
+
+/**
+ * Top-bar bell: every item at or below its reorder point (v_reorder_plan), with
+ * how much to order and by when. An item leaves the list once open purchase or
+ * production orders lift it back above its reorder point.
+ */
+export function ReorderBell() {
+  const { data, error } = useLiveQuery(load, reorderTables);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+
+  const rows = [...(data ?? [])].sort((a, b) => Number(runsOutFirst(b)) - Number(runsOutFirst(a)));
+  const count = rows.length;
+  const label = error ? 'Reorder alerts could not load' : `${count} item${count === 1 ? '' : 's'} to reorder`;
+
+  return (
+    <div className="bell" ref={box}>
+      <button type="button" className="bell-button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label} title={label}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+        </svg>
+        {count > 0 && <span className="bell-count">{count}</span>}
+      </button>
+      {open && (
+        <div className="bell-panel">
+          <div className="bell-head">
+            <strong>Time to order</strong>
+            <Link to="/purchasing/reorder" onClick={() => setOpen(false)}>Reorder planning</Link>
+          </div>
+          {error && <div className="notice error">{error}</div>}
+          {!error && data === null && <p className="muted">Loading…</p>}
+          {!error && data !== null && count === 0 && <p className="muted">Nothing is at its reorder point.</p>}
+          <ul>
+            {rows.map((r) => (
+              <li key={r.item_id} className={runsOutFirst(r) ? 'urgent' : ''}>
+                <Link to="/purchasing/reorder" onClick={() => setOpen(false)}>
+                  <strong>{r.name}</strong>
+                  <span>
+                    {r.replenish_by === 'purchase'
+                      ? `Order ${qty(r.suggested_units)} ${r.purchase_uom} from ${r.supplier_name ?? 'no supplier yet'}`
+                      : `Print ${qty(r.suggested_qty)} more`}
+                    {' · by '}
+                    {date(r.order_by_date)}
+                  </span>
+                  {runsOutFirst(r) && <span className="bad small">Will run out before it can be replaced</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

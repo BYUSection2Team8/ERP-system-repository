@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, unwrap } from '../../lib/db';
-import { date, money, unitCost } from '../../lib/format';
-import type { Item, ItemSupplier, PurchaseOrder, Supplier } from '../../lib/types';
+import { date, money } from '../../lib/format';
+import type { PurchaseOrder, Supplier } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
 import { PoStatusBadge, RatingBadge, pct, termsOptions } from './purchasingShared';
+import { SupplierItems, type PriceRow } from './SupplierItems';
 import type { ScorecardRow } from './SuppliersPage';
 
 type Form = Omit<Supplier, 'id'>;
@@ -28,20 +29,21 @@ async function load(id: string | undefined) {
   const c = db();
   const supplier = await c.from('suppliers').select('*').eq('id', id).maybeSingle().then(unwrap<Supplier | null>);
   if (!supplier) throw new Error('That supplier does not exist.');
-  const [score, prices, pos] = await Promise.all([
+  const [score, prices, pos, items] = await Promise.all([
     c.from('v_supplier_scorecard').select('*').eq('supplier_id', id).maybeSingle().then(unwrap<ScorecardRow | null>),
     c.from('item_suppliers').select('*, item:items(id, name, sku, uom)').eq('supplier_id', id)
-      .then((r) => unwrap(r) as unknown as (ItemSupplier & { item: Pick<Item, 'id' | 'name' | 'sku' | 'uom'> })[]),
+      .then((r) => unwrap(r) as unknown as PriceRow[]),
     c.from('purchase_orders').select('*').eq('supplier_id', id).order('created_at', { ascending: false }).limit(50).then(unwrap<PurchaseOrder[]>),
+    c.from('items').select('id, name, sku, uom').eq('item_type', 'purchased').eq('is_active', true).order('name').then(unwrap<PriceRow['item'][]>),
   ]);
-  return { supplier, score, prices, pos };
+  return { supplier, score, prices, pos, items };
 }
 
 export function SupplierDetailPage() {
   const { id } = useParams();
   const isNew = !id;
   const navigate = useNavigate();
-  const { data, error, loading } = useLiveQuery(() => load(id), ['suppliers', 'item_suppliers', 'purchase_orders', 'po_receipts', 'supplier_payments'], [id]);
+  const { data, error, loading, reload } = useLiveQuery(() => load(id), ['suppliers', 'item_suppliers', 'purchase_orders', 'po_receipts', 'supplier_payments'], [id]);
   const [form, setForm] = useState<Form>(blank);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -196,31 +198,7 @@ export function SupplierDetailPage() {
         </form>
 
         {!isNew && data && (
-          <div>
-            <h2 style={{ marginTop: 0 }}>Price list</h2>
-            {data.prices.length === 0 ? (
-              <p className="muted">No items yet.</p>
-            ) : (
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th className="num">Price</th>
-                    <th>Unit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.prices.map((p) => (
-                    <tr key={p.item_id}>
-                      <td><Link to={`/inventory/item/${p.item_id}`}>{p.item.name}</Link>{p.is_preferred && <span className="badge ok">preferred</span>}</td>
-                      <td className="num">{unitCost(p.unit_cost)}</td>
-                      <td>{p.purchase_uom}{Number(p.stock_per_purchase_unit) !== 1 && <span className="muted small"> ({Number(p.stock_per_purchase_unit)} {p.item.uom})</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <SupplierItems key={id} supplierId={id!} quotedLead={data.supplier.quoted_lead_days} rows={data.prices} items={data.items} onChanged={reload} />
         )}
       </div>
 

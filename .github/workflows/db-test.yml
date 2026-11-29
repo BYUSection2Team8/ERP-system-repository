@@ -112,6 +112,9 @@ jobs:
       - name: Promo codes + white-only Temples check
         run: bash supabase/tests/run_sql.sh supabase/tests/promo_check.sql
 
+      - name: Other reason + supplier item check
+        run: bash supabase/tests/run_sql.sh supabase/tests/supplier_items_check.sql
+
       # Last on this database: the website's "Reseed data through yesterday" wipes and
       # regenerates everything, then the data checks run again on the new history.
       - name: Reseed through yesterday (website button), then re-check
