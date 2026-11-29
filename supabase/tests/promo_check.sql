@@ -2,7 +2,8 @@
 -- promo_check.sql — promo codes + white-only Temples (023). ROLLED BACK.
 -- Success = "PROMO CHECKS PASSED".
 --   * only the white Temple is sellable
---   * a BYU student (10%) types "password" (11%) -> promo applies (best discount wins);
+--   * a BYU student gets no discount without a code; "byu" gives 10% (027);
+--     "password" (11%) -> promo applies (best discount wins);
 --     any capitalization / spaces; discount = round(subtotal x 0.11, 2); saved = quote
 --   * a business order of 30 units (15%) with the code keeps the business discount
 --   * an unknown or switched-off code is refused with a plain message
@@ -30,7 +31,10 @@ declare
 begin
   p := jsonb_build_object('location_id', cp, 'lines', jsonb_build_array(jsonb_build_object('item_id', drg, 'qty', 2)));
   q := portal_quote_order(p);
-  assert q->>'discount_type' = 'byu', 'BYU discount without a code';
+  assert q->>'discount_type' = 'none', 'no automatic BYU discount (027): the code is needed';
+  q := portal_quote_order(p || '{"promo_code": "byu"}');
+  assert q->>'discount_type' = 'promo' and q->>'promo_code' = 'BYU'
+     and (q->>'discount_pct')::numeric = setting_num('byu_discount_pct'), format('BYU code: %s', q);
   q := portal_quote_order(p || '{"promo_code": "  PassWord "}');
   assert q->>'discount_type' = 'promo' and (q->>'discount_pct')::numeric = 0.11 and q->>'promo_code' = 'PASSWORD'
      and (q->>'discount_amount')::numeric = round((q->>'subtotal')::numeric * 0.11, 2), format('promo applies: %s', q);

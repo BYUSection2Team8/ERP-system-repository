@@ -6,7 +6,7 @@ import { date, dateTime, money, qty, unitCost } from '../../lib/format';
 import type { Account, Availability, Item, LedgerRow, Location, ProductionOrder, ProductionOrderComponent, ReasonCode } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
 import { JournalTables } from '../../app/JournalTables';
-import { MoStatusBadge, hoursText, nowLocalInput, useProductionRefData } from './productionShared';
+import { MoStatusBadge, hoursText, nowLocalInput, toLocalInput, useProductionRefData } from './productionShared';
 
 interface ComponentView extends ProductionOrderComponent {
   item: Pick<Item, 'id' | 'sku' | 'name' | 'uom'>;
@@ -97,6 +97,17 @@ export function ProductionOrderDetailPage() {
   const goodValid = Number.isInteger(goodN) && goodN >= 0 && goodN <= started;
   const needReason = scrapN > 0;
 
+  // Earliest finish with good units: start + print rounds + assembly (same as the
+  // database's mo_estimated_finish, which refuses earlier times since 027).
+  const printers = Math.max(1, ref.data?.settings.get('printer_count') ?? 4);
+  const printMinutes = Math.ceil(mo.plates / printers) * Number(item.print_minutes ?? 60);
+  const assemblyMinutes = mo.plates * Number(item.assembly_minutes ?? 0);
+  const earliest = mo.started_at ? new Date(new Date(mo.started_at).getTime() + Math.round(printMinutes + assemblyMinutes) * 60000) : null;
+  const now = new Date();
+  // Box left alone: now, or the earliest finish if that is still ahead (good units only).
+  const finishTime = finishAt !== '' ? new Date(finishAt) : goodN > 0 && earliest && earliest > now ? new Date(Math.ceil(earliest.getTime() / 60000) * 60000) : now;
+  const tooSoon = goodN > 0 && earliest !== null && finishTime < earliest;
+
   // Cost-rate explanation (same settings the database used / will use).
   const s = ref.data?.settings;
   const laborRate = s?.get('labor_rate') ?? 0;
@@ -170,7 +181,7 @@ export function ProductionOrderDetailPage() {
             void act(
               'complete',
               'complete_production_order',
-              { p_mo_id: mo.id, p_qty_good: goodN, p_qty_scrap: scrapN, p_scrap_reason: needReason ? scrapReason : null, p_at: atIso(finishAt) },
+              { p_mo_id: mo.id, p_qty_good: goodN, p_qty_scrap: scrapN, p_scrap_reason: needReason ? scrapReason : null, p_at: finishTime.toISOString() },
               `${mo.mo_no} completed: ${goodN} good received into ${data.output.name}${scrapN > 0 ? `, ${scrapN} scrapped` : ''}.`,
             );
           }}
@@ -199,11 +210,24 @@ export function ProductionOrderDetailPage() {
             </label>
             <label>
               Finish time
-              <input type="datetime-local" value={finishAt || nowLocalInput()} onChange={(e) => setFinishAt(e.target.value)} />
+              <input
+                type="datetime-local"
+                value={finishAt || toLocalInput(finishTime)}
+                min={earliest && goodN > 0 ? toLocalInput(earliest) : undefined}
+                onChange={(e) => setFinishAt(e.target.value)}
+              />
             </label>
           </div>
+          {earliest && (
+            <p className="muted small" style={{ margin: 0 }}>
+              Earliest finish with good units: <strong>{dateTime(earliest.toISOString())}</strong> = start {dateTime(mo.started_at)} + {printMinutes} min printing
+              ({Math.ceil(mo.plates / printers)} round{Math.ceil(mo.plates / printers) === 1 ? '' : 's'} of {mo.plates} plate{mo.plates === 1 ? '' : 's'} on {printers} printers)
+              {assemblyMinutes > 0 && <> + {assemblyMinutes} min assembly</>}. A later time, also in the future, is fine. A failed print can end any time: use Report print failure below.
+            </p>
+          )}
+          {tooSoon && <div className="notice warn">Too soon: with good units this order can't finish before {dateTime(earliest!.toISOString())}.</div>}
           <div className="page-actions">
-            <button className="btn primary" disabled={busy !== null || !goodValid || (needReason && !scrapReason)}>
+            <button className="btn primary" disabled={busy !== null || !goodValid || (needReason && !scrapReason) || tooSoon}>
               {busy === 'complete' ? 'Completing…' : 'Complete order'}
             </button>
           </div>

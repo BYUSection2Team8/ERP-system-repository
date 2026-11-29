@@ -8,6 +8,7 @@ import { channelLabels, methodLabels, paymentLabels, StatusBadge, TotalsTable } 
 import { useOrder, type OrderView } from './useOrder';
 import { TrackingCard } from '../tracking/TrackingCard';
 import { PackingSlip } from './PackingSlip';
+import { staffBreakdown, useDateBreakdown } from '../inventory/availableDates';
 
 const journalNames: Record<string, string> = {
   sale: 'Sale (fulfillment)',
@@ -21,6 +22,7 @@ export function SalesOrderDetailPage() {
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const breakdown = useDateBreakdown(data?.order.status === 'placed' ? data.backorders.map((b) => b.item_id) : []);
 
   if (loading) return <Loading what="order" />;
   if (error) return <ErrorNotice message={error} />;
@@ -82,7 +84,8 @@ export function SalesOrderDetailPage() {
               {short
                 .map((l) => {
                   const b = backorders.find((x) => x.so_line_id === l.id);
-                  return `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)}${b?.est_available_date ? `, est. ${date(b.est_available_date)}` : ''})`;
+                  const why = staffBreakdown(breakdown.get(l.item_id));
+                  return `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)}${b?.est_available_date ? `, est. ${date(b.est_available_date)}${why ? `: ${why}` : ''}` : ''})`;
                 })
                 .join('; ')}
               . Fulfill when stock arrives, or <Link to="/inventory/transfer">transfer stock</Link> here.

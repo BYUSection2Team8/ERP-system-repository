@@ -51,12 +51,6 @@ export function PosPage() {
   );
   const customer = ref.data?.customers.find((c) => c.id === customerId) ?? null;
 
-  // When a BYU customer is chosen and no discount is picked, apply the BYU discount.
-  useEffect(() => {
-    if (customer?.is_byu && discount.type === 'none') setDiscount({ ...discount, type: 'byu' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customer?.id]);
-
   const problems = cartProblems(lines);
   const payload =
     lines.length > 0 && problems.length === 0 && locationId

@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthProvider';
 import type { DiscountType } from '../../lib/types';
 import { StatusBadge, TotalsTable, discountNames, paymentLabels } from '../sales/salesShared';
 import { TrackingCard } from '../tracking/TrackingCard';
+import { customerBreakdown } from '../inventory/availableDates';
 import { trackingUrl } from '../tracking/tracking';
 import { QuoteFields, QuoteResult, emptyQuoteForm, quotePayload, useCustomQuote, type QuoteForm } from '../quotes/quoteShared';
 import {
@@ -115,8 +116,10 @@ function availabilityText(v: Variant, locId: string | undefined): { text: string
   if (!r) return { text: 'Not offered here', tone: 'muted' };
   const q = Number(r.qty_available);
   if (q > 0) return { text: `${q} available`, tone: 'good' };
-  if (v.stocking_policy === 'make_to_order') return { text: `Made to order · ready about ${date(r.est_available_date)}`, tone: 'muted' };
-  return { text: `Out of stock · expected ${date(r.est_available_date)}`, tone: 'bad' };
+  const why = customerBreakdown(v.when);
+  const when = `ready about ${date(r.est_available_date)}${why ? ` (${why})` : ''}`;
+  if (v.stocking_policy === 'make_to_order') return { text: `Made to order · ${when}`, tone: 'muted' };
+  return { text: `Out of stock · ${when}`, tone: 'bad' };
 }
 
 // ---------------------------------------------------------------------------
@@ -308,7 +311,7 @@ function Cart({
                         {v.name}
                         <div className={`small ${short ? 'bad' : 'muted'}`}>
                           {short
-                            ? `${avail > 0 ? `${avail} on the shelf; the rest` : v.stocking_policy === 'make_to_order' ? 'Printed for you,' : 'Restocking,'} ready about ${date(r?.est_available_date)}`
+                            ? `${avail > 0 ? `${avail} on the shelf; the rest` : v.stocking_policy === 'make_to_order' ? 'Printed for you,' : 'Restocking,'} ready about ${date(r?.est_available_date)}${v.when ? ` (${customerBreakdown(v.when)})` : ''}`
                             : `${avail} available here`}
                         </div>
                       </td>
@@ -365,7 +368,7 @@ function Cart({
                     setPromoCode(promoInput.trim());
                   }
                 }}
-                placeholder="Have a code?"
+                placeholder="BYU students: type BYU"
                 aria-label="Promo code"
               />
             </label>
@@ -391,7 +394,6 @@ function Cart({
               <TotalsTable t={quote} />
               <p className="muted small">
                 Pay {quote.payment_method === 'account' ? 'on your account (invoice terms)' : 'at the counter when you pick up'}.
-                {quote.discount_type === 'byu' && ' Your BYU student discount is applied.'}
                 {quote.discount_type === 'business' && ' Your business bulk discount is applied.'}
               </p>
             </div>
@@ -486,7 +488,7 @@ function MyOrders() {
                         <tr key={l.id}>
                           <td>
                             {data.itemName.get(l.item_id) ?? 'Item'}
-                            {b && <div className="small bad">{Number(b.qty_backordered)} waiting · about {date(b.est_available_date)}</div>}
+                            {b && <div className="small bad">{Number(b.qty_backordered)} waiting · about {date(b.est_available_date)}{data.dates.get(b.item_id) && ` (${customerBreakdown(data.dates.get(b.item_id))})`}</div>}
                             {Number(l.qty_returned) > 0 && <div className="small muted">{Number(l.qty_returned)} returned</div>}
                           </td>
                           <td className="num">× {Number(l.qty)}</td>

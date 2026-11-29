@@ -15,7 +15,7 @@
 --   Top sellers Feb: 5 units in 2 orders, revenue 30 + (20 - D) = 50 - D,
 --     COGS 20, 1 unit returned worth $10
 --   Portal: 5 on hand at Campus, another customer reserved 1 -> 4 available;
---     BYU student orders 2 -> BYU discount applied automatically, 2 left available
+--     BYU student orders 2 with code BYU -> 10% off, 2 left available
 -- =============================================================================
 begin;
 
@@ -140,10 +140,10 @@ begin
   assert not exists (select 1 from portal_catalog() where item_id = (ids->>'comp')::uuid), 'components not sold online';
   assert not exists (select 1 from portal_catalog() where location_code in ('QA_HOLD', 'PRINT_FARM')), 'only pickup locations';
 
-  -- Quote: BYU student discount applies by itself; pickup is taxed, no shipping.
-  q := portal_quote_order(jsonb_build_object('location_id', ids->>'campus',
+  -- Quote: the student types the BYU code (027); pickup is taxed, no shipping.
+  q := portal_quote_order(jsonb_build_object('location_id', ids->>'campus', 'promo_code', 'BYU',
          'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 2))));
-  assert (q->>'subtotal')::numeric = 20 and q->>'discount_type' = 'byu'
+  assert (q->>'subtotal')::numeric = 20 and q->>'discount_type' = 'promo'
      and (q->>'discount_amount')::numeric = round(20 * v_byu, 2)
      and (q->>'shipping_amount')::numeric = 0
      and (q->>'tax_amount')::numeric = round((20 - round(20 * v_byu, 2)) * v_rate, 2)
@@ -151,11 +151,11 @@ begin
 
   -- Place it. A spoofed customer_id is ignored: the order is the signed-in customer's.
   v_so := portal_place_order(jsonb_build_object('location_id', ids->>'campus', 'customer_id', ids->>'other',
-            'discount_type', 'manual', 'discount_pct', 0.5,
+            'discount_type', 'manual', 'discount_pct', 0.5, 'promo_code', 'byu',
             'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 2))));
   assert (select customer_id from sales_orders where id = v_so) = (ids->>'student')::uuid, 'order belongs to the signed-in customer';
-  assert (select status || '/' || channel || '/' || fulfillment_method || '/' || discount_type from sales_orders where id = v_so)
-       = 'placed/portal/pickup/byu', 'placed, portal, pickup, BYU discount (manual discount ignored)';
+  assert (select status || '/' || channel || '/' || fulfillment_method || '/' || discount_type || '/' || promo_code from sales_orders where id = v_so)
+       = 'placed/portal/pickup/promo/BYU', 'placed, portal, pickup, BYU code (manual discount ignored)';
   assert (select total from sales_orders where id = v_so) = (q->>'total')::numeric, 'saved total = quote';
   assert (select count(*) from sales_orders) = 1, 'customer sees only their own order';
   assert (select qty_available from portal_catalog() where item_id = (ids->>'fg')::uuid and location_code = 'CAMPUS') = 2,

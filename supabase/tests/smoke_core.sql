@@ -119,7 +119,7 @@ begin
   select * into mo from production_orders where id = mo1;
   assert mo.plates = 5, '10 units at 2 per plate = 5 plates';
   assert (select qty_required from production_order_components where mo_id = mo1 and item_id = fil) = 100, '100 g filament';
-  perform issue_production_order(mo1);
+  perform issue_production_order(mo1, now() - interval '1 day');  -- started yesterday: printing time has passed (027)
   select * into mo from production_orders where id = mo1;
   assert mo.status = 'in_progress' and mo.qty_started = 10, 'issued, 10 started';
   assert mo.material_cost = 8.0218, format('material cost %s', mo.material_cost);
@@ -175,7 +175,7 @@ begin
 
   mo2 := create_production_order(mto, 1, current_date + 2, so2);
   assert (select est_available_date from v_backorders where so_id = so2) = current_date + 2, 'est date = MO due date';
-  perform issue_production_order(mo2);
+  perform issue_production_order(mo2, now() - interval '1 day');
   perform complete_production_order(mo2, 1);
   assert (select unit_cost from production_orders where id = mo2) between 2.4 and 2.6, 'MTO cost about $2.49';
   perform fulfill_sales_order(so2);
