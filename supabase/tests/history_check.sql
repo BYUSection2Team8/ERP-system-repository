@@ -21,9 +21,10 @@ begin
   end if;
 
   -- ------------------------------------------------------------ customers
-  assert (select count(*) from customers where name <> 'Demo Customer') = 60,
-    format('60 customers (have %s)', (select count(*) from customers where name <> 'Demo Customer'));
-  assert (select count(*) from customers where notes like '%portal login%') = 12, '11 portal logins + the demo customer';
+  -- "At least": customers who create their own account add more.
+  assert (select count(*) from customers where name <> 'Demo Customer') >= 60,
+    format('at least 60 customers (have %s)', (select count(*) from customers where name <> 'Demo Customer'));
+  assert (select count(*) from customers where notes like '%portal login%') >= 12, '11 portal logins + the demo customer';
   assert (select count(distinct segment) from customers) = 5, 'five customer segments';
   assert (select count(*) from customers c where exists (select 1 from sales_orders s where s.customer_id = c.id)) >= 50,
     'most customers have ordered';
@@ -67,8 +68,10 @@ begin
   assert (select count(*) from production_orders where status = 'completed') >= 150, 'production history';
   assert (select count(*) from production_orders where status = 'completed' and qty_scrap > 0) >= 10, 'some print failures';
   assert (select count(distinct scrap_reason) from production_orders where qty_scrap > 0) >= 4, 'several failure reasons';
+  -- The 7 starter suppliers; a supplier added later on the website has no history yet.
   for r in select s.name, count(po.id) as n from suppliers s
              left join purchase_orders po on po.supplier_id = s.id and po.status in ('received', 'closed', 'partial')
+            where s.name in ('Hobby Lobby', 'Bambu Lab', 'Uline', 'Amazon Business', 'K&J Magnetics', 'VXB Bearings', 'Vistaprint')
             group by s.name loop
     assert r.n >= 2, format('%s has PO history (%s received)', r.name, r.n);
   end loop;

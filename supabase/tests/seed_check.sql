@@ -11,8 +11,11 @@ begin
   assert (select count(*) from items) >= 48, 'at least 48 items (30 finished + 18 purchased)';
   assert (select count(*) from items where item_type = 'finished') >= 30, 'at least 30 finished items (new designs and custom prints add more)';
   assert (select count(*) from items where item_type = 'purchased') >= 18, 'at least 18 purchased items';
-  assert (select count(distinct parent_item_id) from boms) = 30, 'every finished item has a BOM';
-  assert (select count(distinct product_family) from items where item_type = 'finished') = 9, '9 products';
+  -- "None missing" / "at least", not exact counts: custom quotes and new designs add finished items with BOMs.
+  assert not exists (select 1 from items i where i.item_type = 'finished'
+                      and not exists (select 1 from boms b where b.parent_item_id = i.id)), 'every finished item has a BOM';
+  assert (select count(distinct parent_item_id) from boms) >= 30, 'at least 30 items with a BOM';
+  assert (select count(distinct product_family) from items where item_type = 'finished') >= 9, 'at least 9 products';
   assert (select count(*) from suppliers) >= 7, '7 suppliers';
   assert (select count(*) from customers) >= 5, '5 customers';
   assert (select count(*) from locations) = 4, '3 locations + QA Hold';
