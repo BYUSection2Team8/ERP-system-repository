@@ -29,6 +29,7 @@ checks=(
   supabase/tests/promo_check.sql
   supabase/tests/supplier_items_check.sql
   supabase/tests/finish_dates_check.sql
+  supabase/tests/planning_check.sql
   supabase/tests/patterns_check.sql
 )
 

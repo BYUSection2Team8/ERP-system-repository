@@ -7,13 +7,21 @@ import type { Item, MrpComponentRow, MrpParentRow, Supplier } from '../../lib/ty
 import { useLiveQuery } from '../../lib/useLiveQuery';
 import { localToday } from '../production/productionShared';
 
-const WEEKS = 4;
+type Mode = 'week' | 'day';
+/** Same 4-week horizon either way: 4 weekly periods or 28 daily ones. */
+const PERIODS: Record<Mode, number> = { week: 4, day: 28 };
 
-async function load() {
+type Bucketed<T> = Omit<T, 'week_no' | 'week_start'> & { period_no: number; period_start: string };
+type ParentRow = MrpParentRow & { order_demand: number; forecast_demand: number };
+
+/** mrp_parent_buckets / mrp_component_buckets (028), shaped like the weekly rows the page always used. */
+async function load(mode: Mode, forecast: boolean) {
   const c = db();
+  const args = { p_periods: PERIODS[mode], p_period_days: mode === 'week' ? 7 : 1, p_forecast: forecast };
+  const toWeek = <T,>(r: Bucketed<T>) => ({ ...r, week_no: r.period_no, week_start: r.period_start }) as unknown as T;
   const [parents, comps, items, suppliers] = await Promise.all([
-    c.rpc('mrp_parent_plan', { p_weeks: WEEKS }).then((r) => unwrap<MrpParentRow[]>(r)),
-    c.rpc('mrp_component_plan', { p_weeks: WEEKS }).then((r) => unwrap<MrpComponentRow[]>(r)),
+    c.rpc('mrp_parent_buckets', args).then((r) => unwrap<Bucketed<ParentRow>[]>(r).map((x) => toWeek<ParentRow>(x))),
+    c.rpc('mrp_component_buckets', args).then((r) => unwrap<Bucketed<MrpComponentRow>[]>(r).map((x) => toWeek<MrpComponentRow>(x))),
     c.from('items').select('*').then(unwrap<Item[]>),
     c.from('suppliers').select('*').then(unwrap<Supplier[]>),
   ]);
@@ -32,19 +40,28 @@ function group<T extends { item_id: string; week_no: number }>(rows: T[]): Map<s
   return m;
 }
 
-function weekLabel(isoDate: string, i: number): string {
-  return `${i === 0 ? 'This week' : `Week ${i + 1}`} · ${date(isoDate).replace(/, \d{4}$/, '')}`;
+function periodLabel(isoDate: string, i: number, mode: Mode): string {
+  const d = date(isoDate).replace(/, \d{4}$/, '');
+  if (mode === 'day') {
+    const wd = new Date(`${isoDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
+    return i === 0 ? `Today · ${d}` : `${wd} ${d}`;
+  }
+  return `${i === 0 ? 'This week' : `Week ${i + 1}`} · ${d}`;
 }
 
 export function MrpPage() {
-  const { data, error, loading } = useLiveQuery(load, [
+  const [mode, setMode] = useState<Mode>('week');
+  const [forecast, setForecast] = useState(false);
+  const { data, error, loading } = useLiveQuery(() => load(mode, forecast), [
     'sales_orders',
     'sales_order_lines',
     'production_orders',
     'purchase_orders',
     'purchase_order_lines',
     'inventory_txn',
-  ]);
+  ], [mode, forecast]);
+  const weekLabel = (iso: string, i: number) => periodLabel(iso, i, mode);
+  const horizon = mode === 'week' ? 'the next 4 weeks' : 'the next 28 days';
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: ReactNode } | null>(null);
   const today = localToday();
@@ -109,7 +126,7 @@ export function MrpPage() {
     <div>
       <PageHeader
         title="Material requirements planning"
-        subtitle="Open sales orders × bill of material, netted against stock, open production orders and open purchase orders, over the next 4 weeks."
+        subtitle={`Open sales orders${forecast ? ' (or the sales forecast, if larger)' : ''} × bill of material, netted against stock, open production orders and open purchase orders, over ${horizon}.`}
         actions={
           <>
             <Link className="btn" to="/production">Production orders</Link>
@@ -125,8 +142,19 @@ export function MrpPage() {
         <Stat label="Order-by date already passed" value={lateOrders} tone={lateOrders ? 'bad' : undefined} hint={lateOrders ? 'Order today and expedite' : 'Nothing late'} />
       </div>
 
+      <div className="toolbar spaced">
+        <div className="tabs" role="group" aria-label="Period">
+          <button className={mode === 'week' ? 'active' : ''} onClick={() => setMode('week')}>Weekly</button>
+          <button className={mode === 'day' ? 'active' : ''} onClick={() => setMode('day')}>Daily</button>
+        </div>
+        <label className="check" title="Off: confirmed sales orders only (the textbook MRP input). On: each period uses the larger of the confirmed orders and the forecast (average daily sales over the demand history setting × days in the period).">
+          <input type="checkbox" checked={forecast} onChange={(e) => setForecast(e.target.checked)} /> Include sales forecast
+        </label>
+      </div>
+
       <div className="card muted small">
-        <strong>How MRP works here.</strong> (1) Gross demand = open quantity on placed sales orders, in the week it is needed (overdue goes in this week).
+        <strong>How MRP works here.</strong> (1) Gross demand = open quantity on placed sales orders, in the {mode === 'week' ? 'week' : 'day'} it is needed (overdue goes in the first {mode === 'week' ? 'week' : 'day'})
+        {forecast && <>, or the forecast for that {mode === 'week' ? 'week' : 'day'} when it is larger (average daily sales × days; the first week counts from today)</>}.
         (2) Net = demand − finished stock − open production orders; planned production is rounded up to whole plates, started by need date − production lead time.
         (3) Each planned plate × its bill of material, plus components of planned (not yet issued) production orders = gross component requirements.
         (4) Net component requirement = requirements − on hand − open purchase orders arriving by that week; the planned order is rounded up to whole purchase units
@@ -137,7 +165,7 @@ export function MrpPage() {
 
       <h2>Suggested purchase orders</h2>
       {bySupplier.size === 0 ? (
-        <p className="muted">Nothing to order: on-hand stock and open purchase orders cover every component requirement in the next 4 weeks.</p>
+        <p className="muted">Nothing to order: on-hand stock and open purchase orders cover every component requirement in {horizon}.</p>
       ) : (
         <div className="supplier-cards">
           {[...bySupplier.entries()].map(([sid, rows]) => {
@@ -193,7 +221,7 @@ export function MrpPage() {
 
       <h2>Level 0 — products we make</h2>
       {parentIds.length === 0 ? (
-        <p className="muted">No placed sales orders for made items in the next 4 weeks.</p>
+        <p className="muted">No placed sales orders for made items in {horizon}{forecast ? ', and no sales history to forecast from' : '. Turn on the sales forecast to plan from recent sales'}.</p>
       ) : (
         <div className="table-wrap">
           <table className="table mrp">
@@ -208,14 +236,31 @@ export function MrpPage() {
               {parentIds.map((pid) => {
                 const rows = data.parents.get(pid)!;
                 const item = data.items.get(pid);
+                const covered = rows.every((r) => r.planned_plates === 0);
                 return (
                   <Fragment key={pid}>
-                    <tr className="mrp-first">
-                      <td rowSpan={4} className="mrp-item">
-                        <Link to={`/inventory/item/${pid}`}>{item?.name}</Link>
-                        <div className="muted small">On hand {qty(rows[0].on_hand)} · {item?.units_per_plate}/plate · lead {rows[0].lead_days} d</div>
-                      </td>
-                      <td className="muted small">Gross demand</td>
+                    {forecast && (
+                      <>
+                        <tr className="mrp-first">
+                          <td rowSpan={6} className="mrp-item">
+                            <ParentItemCell pid={pid} name={item?.name} upp={item?.units_per_plate} first={rows[0]} covered={covered} />
+                          </td>
+                          <td className="muted small">Confirmed orders</td>
+                          {rows.map((r) => <td key={r.week_no} className="num">{zero(r.order_demand)}</td>)}
+                        </tr>
+                        <tr>
+                          <td className="muted small">Forecast</td>
+                          {rows.map((r) => <td key={r.week_no} className="num">{zero(r.forecast_demand)}</td>)}
+                        </tr>
+                      </>
+                    )}
+                    <tr className={forecast ? '' : 'mrp-first'}>
+                      {!forecast && (
+                        <td rowSpan={4} className="mrp-item">
+                          <ParentItemCell pid={pid} name={item?.name} upp={item?.units_per_plate} first={rows[0]} covered={covered} />
+                        </td>
+                      )}
+                      <td className="muted small">Gross demand{forecast && <div>(larger of the two)</div>}</td>
                       {rows.map((r) => <td key={r.week_no} className="num">{zero(r.gross_demand)}</td>)}
                     </tr>
                     <tr>
@@ -239,7 +284,7 @@ export function MrpPage() {
                               </button>
                             </>
                           ) : (
-                            <span className="muted">—</span>
+                            <span className="muted">0</span>
                           )}
                         </td>
                       ))}
@@ -254,7 +299,7 @@ export function MrpPage() {
 
       <h2>Level 1 — components (filament and parts)</h2>
       {compIds.length === 0 ? (
-        <p className="muted">No component requirements in the next 4 weeks.</p>
+        <p className="muted">No component requirements in {horizon}: no planned production needs parts.</p>
       ) : (
         <div className="table-wrap">
           <table className="table mrp">
@@ -271,6 +316,7 @@ export function MrpPage() {
                 const item = data.items.get(cid);
                 const uom = item?.uom ?? 'ea';
                 const sup = rows[0].supplier_id ? data.suppliers.get(rows[0].supplier_id) : undefined;
+                const coveredC = rows.every((r) => Number(r.planned_order_units) === 0);
                 return (
                   <Fragment key={cid}>
                     <tr className="mrp-first">
@@ -279,6 +325,7 @@ export function MrpPage() {
                         <div className="muted small">
                           On hand {qty(rows[0].on_hand, uom)} · {sup?.name ?? 'no supplier'} · lead {rows[0].lead_days} d
                         </div>
+                        {coveredC && <div className="small good">Nothing to order: on hand + open POs cover it</div>}
                       </td>
                       <td className="muted small">Gross requirement</td>
                       {rows.map((r) => <td key={r.week_no} className="num">{zero(r.gross_requirement, uom)}</td>)}
@@ -305,7 +352,7 @@ export function MrpPage() {
                               <div className={`small ${r.order_by_date && r.order_by_date < today ? 'bad strong' : 'muted'}`}>order by {date(r.order_by_date).replace(/, \d{4}$/, '')}</div>
                             </>
                           ) : (
-                            <span className="muted">—</span>
+                            <span className="muted">0</span>
                           )}
                         </td>
                       ))}
@@ -322,5 +369,15 @@ export function MrpPage() {
 }
 
 function zero(v: number | string, uom: 'ea' | 'g' = 'ea') {
-  return Number(v) === 0 ? <span className="muted">·</span> : qty(v, uom);
+  return Number(v) === 0 ? <span className="muted">0</span> : qty(v, uom);
+}
+
+function ParentItemCell({ pid, name, upp, first, covered }: { pid: string; name?: string; upp?: number; first: MrpParentRow; covered: boolean }) {
+  return (
+    <>
+      <Link to={`/inventory/item/${pid}`}>{name}</Link>
+      <div className="muted small">On hand {qty(first.on_hand)} · {upp}/plate · lead {first.lead_days} d</div>
+      {covered && <div className="small good">No production needed: stock and open production cover it</div>}
+    </>
+  );
 }

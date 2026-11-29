@@ -1,12 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { db, unwrap } from '../lib/db';
+import { db, rpc, unwrap } from '../lib/db';
 import { date, qty } from '../lib/format';
 import { useLiveQuery } from '../lib/useLiveQuery';
 import { reorderTables, type ReorderRow } from '../features/purchasing/reorderShared';
 
-async function load() {
-  return db().from('v_reorder_plan').select('*').eq('below_reorder_point', true).order('name').then(unwrap<ReorderRow[]>);
+interface DraftLine {
+  item_id: string;
+  po: { id: string; po_no: string; status: string };
+}
+
+interface BellData {
+  rows: ReorderRow[];
+  draftFor: Map<string, DraftLine['po']>;
+  auto: boolean;
+}
+
+async function load(): Promise<BellData> {
+  const c = db();
+  const [rows, drafts, auto] = await Promise.all([
+    c.from('v_reorder_plan').select('*').eq('below_reorder_point', true).order('name').then(unwrap<ReorderRow[]>),
+    c.from('purchase_order_lines').select('item_id, po:purchase_orders!inner(id, po_no, status)').eq('po.status', 'draft')
+      .then((r) => unwrap(r) as unknown as DraftLine[]),
+    c.from('settings').select('value').eq('key', 'auto_reorder').maybeSingle().then((r) => unwrap<{ value: string } | null>(r)?.value === 'true'),
+  ]);
+  const draftFor = new Map(drafts.map((d) => [d.item_id, d.po]));
+  // Auto-reorder (028): items at their reorder point without a draft get one, for a person to approve.
+  if (auto && rows.some((r) => r.replenish_by === 'purchase' && r.supplier_id && !draftFor.has(r.item_id))) {
+    try {
+      if ((await rpc<number>('auto_reorder', {})) > 0) return load();
+    } catch {
+      // Older database without 028, or nothing to draft: just show the list.
+    }
+  }
+  return { rows, draftFor, auto };
 }
 
 /** Stock will not last until a new order could arrive. */
@@ -39,7 +66,7 @@ export function ReorderBell() {
     };
   }, [open]);
 
-  const rows = [...(data ?? [])].sort((a, b) => Number(runsOutFirst(b)) - Number(runsOutFirst(a)));
+  const rows = [...(data?.rows ?? [])].sort((a, b) => Number(runsOutFirst(b)) - Number(runsOutFirst(a)));
   const count = rows.length;
   const label = error ? 'Reorder alerts could not load' : `${count} item${count === 1 ? '' : 's'} to reorder`;
 
@@ -55,7 +82,7 @@ export function ReorderBell() {
       {open && (
         <div className="bell-panel">
           <div className="bell-head">
-            <strong>Time to order</strong>
+            <strong>Time to order{data?.auto && <span className="muted small"> · auto-reorder on</span>}</strong>
             <Link to="/purchasing/reorder" onClick={() => setOpen(false)}>Reorder planning</Link>
           </div>
           {error && <div className="notice error">{error}</div>}
@@ -75,6 +102,11 @@ export function ReorderBell() {
                   </span>
                   {runsOutFirst(r) && <span className="bad small">Will run out before it can be replaced</span>}
                 </Link>
+                {data?.draftFor.get(r.item_id) && (
+                  <Link className="bell-draft" to={`/purchasing/${data.draftFor.get(r.item_id)!.id}`} onClick={() => setOpen(false)}>
+                    Draft {data.draftFor.get(r.item_id)!.po_no} waiting for approval
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

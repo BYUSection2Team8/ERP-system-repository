@@ -309,7 +309,8 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .supplier-cards .table th, .supplier-cards .table td { padding: 0.35rem 0.5rem; }
 .table.mrp td, .table.mrp th { white-space: nowrap; }
 .table.mrp tr.mrp-first td { border-top: 2px solid var(--border); }
-.table.mrp td.mrp-item { white-space: normal; min-width: 180px; vertical-align: top; background: #fafbfd; }
+.table.mrp td.mrp-item { white-space: normal; min-width: 180px; vertical-align: top; background: #fafbfd; position: sticky; left: 0; z-index: 1; }
+.table.mrp thead th:first-child { position: sticky; left: 0; z-index: 2; }
 .btn.link.small { padding: 0; font-size: 0.8rem; }
 .rating { display: inline-block; min-width: 4.5rem; text-align: center; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 99px; }
 .rating.keep { background: #dcf5ef; color: #17714f; }
@@ -357,6 +358,7 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .bell-panel li a { display: flex; flex-direction: column; padding: 0.45rem 0.25rem; color: var(--text); text-decoration: none; font-size: 0.85rem; }
 .bell-panel li a:hover { background: #f3f8fc; }
 .bell-panel li.urgent { border-left: 3px solid var(--error-text); padding-left: 0.4rem; }
+.bell-panel li a.bell-draft { padding-top: 0; color: var(--teal-dark); font-weight: 600; }
 @media (max-width: 760px) {
   .bell { position: static; }
   .bell-panel { left: 16px; right: 16px; top: auto; width: auto; }
