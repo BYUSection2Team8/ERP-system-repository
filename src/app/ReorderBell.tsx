@@ -4,6 +4,7 @@ import { db, rpc, unwrap } from '../lib/db';
 import { date, qty } from '../lib/format';
 import { useLiveQuery } from '../lib/useLiveQuery';
 import { reorderTables, type ReorderRow } from '../features/purchasing/reorderShared';
+import { localToday } from '../features/production/productionShared';
 
 interface DraftLine {
   item_id: string;
@@ -36,6 +37,18 @@ async function load(): Promise<BellData> {
   return { rows, draftFor, auto };
 }
 
+/**
+ * What is needed now: enough to cover orders due soon and get back above the
+ * reorder point (one day of usage on top), in whole purchase units. The full
+ * economic batch (EOQ) is shown only as a hint.
+ */
+function needNow(r: ReorderRow): { units: number; qty: number } {
+  const pack = Number(r.pack) || 1;
+  const short = Number(r.reorder_point) - Number(r.position) + Number(r.avg_daily);
+  const units = Math.max(1, Math.ceil(short / pack));
+  return { units, qty: units * pack };
+}
+
 /** Stock will not last until a new order could arrive. */
 function runsOutFirst(r: ReorderRow): boolean {
   return Number(r.position) <= 0 || (r.days_of_supply !== null && Number(r.days_of_supply) < Number(r.lead_days));
@@ -66,9 +79,13 @@ export function ReorderBell() {
     };
   }, [open]);
 
-  const rows = [...(data?.rows ?? [])].sort((a, b) => Number(runsOutFirst(b)) - Number(runsOutFirst(a)));
+  // Only what has to be ordered or printed today (order-by date today or earlier).
+  const today = localToday();
+  const rows = [...(data?.rows ?? [])]
+    .filter((r) => r.order_by_date !== null && r.order_by_date <= today)
+    .sort((a, b) => Number(runsOutFirst(b)) - Number(runsOutFirst(a)));
   const count = rows.length;
-  const label = error ? 'Reorder alerts could not load' : `${count} item${count === 1 ? '' : 's'} to reorder`;
+  const label = error ? 'Reorder alerts could not load' : `${count} item${count === 1 ? '' : 's'} to order or print today`;
 
   return (
     <div className="bell" ref={box}>
@@ -82,12 +99,12 @@ export function ReorderBell() {
       {open && (
         <div className="bell-panel">
           <div className="bell-head">
-            <strong>Time to order{data?.auto && <span className="muted small"> · auto-reorder on</span>}</strong>
+            <strong>Order or print today{data?.auto && <span className="muted small"> · auto-reorder on</span>}</strong>
             <Link to="/purchasing/reorder" onClick={() => setOpen(false)}>Reorder planning</Link>
           </div>
           {error && <div className="notice error">{error}</div>}
           {!error && data === null && <p className="muted">Loading…</p>}
-          {!error && data !== null && count === 0 && <p className="muted">Nothing is at its reorder point.</p>}
+          {!error && data !== null && count === 0 && <p className="muted">Nothing has to be ordered or printed today.</p>}
           <ul>
             {rows.map((r) => (
               <li key={r.item_id} className={runsOutFirst(r) ? 'urgent' : ''}>
@@ -95,11 +112,16 @@ export function ReorderBell() {
                   <strong>{r.name}</strong>
                   <span>
                     {r.replenish_by === 'purchase'
-                      ? `Order ${qty(r.suggested_units)} ${r.purchase_uom} from ${r.supplier_name ?? 'no supplier yet'}`
-                      : `Print ${qty(r.suggested_qty)} more`}
-                    {' · by '}
-                    {date(r.order_by_date)}
+                      ? `Order ${qty(needNow(r).units)} ${r.purchase_uom} from ${r.supplier_name ?? 'no supplier yet'}`
+                      : `Print ${qty(needNow(r).qty)} now`}
+                    {r.order_by_date && r.order_by_date < today ? ` · was due ${date(r.order_by_date)}` : ' · today'}
                   </span>
+                  {r.eoq_units !== null && Number(r.eoq_units) > needNow(r).units && (
+                    <span className="muted small">
+                      Economic batch: {qty(Number(r.eoq_units) * (r.replenish_by === 'purchase' ? 1 : Number(r.pack) || 1))}
+                      {r.replenish_by === 'purchase' ? ` ${r.purchase_uom}` : ''} (see Reorder planning)
+                    </span>
+                  )}
                   {runsOutFirst(r) && <span className="bad small">Will run out before it can be replaced</span>}
                 </Link>
                 {data?.draftFor.get(r.item_id) && (
