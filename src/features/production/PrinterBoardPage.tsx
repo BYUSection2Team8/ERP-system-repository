@@ -105,7 +105,7 @@ export function PrinterBoardPage() {
   }, []);
 
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<{ ok: boolean; text: string }[]>([]);
+  const [messages, setMessages] = useState<{ ok: boolean; text: string; moId?: string }[]>([]);
   const [auto, setAuto] = useState(() => {
     try {
       return localStorage.getItem(AUTO_KEY) === 'on';
@@ -139,7 +139,7 @@ export function PrinterBoardPage() {
   async function fill(printers: Printer[], jobs: Job[], skipFailed: boolean) {
     if (busy || printers.length === 0 || jobs.length === 0) return;
     setBusy(true);
-    const out: { ok: boolean; text: string }[] = [];
+    const out: { ok: boolean; text: string; moId?: string }[] = [];
     const left = jobs.filter((j) => !(skipFailed && failed.current.has(j.id)));
     for (const p of printers) {
       while (left.length > 0) {
@@ -152,7 +152,7 @@ export function PrinterBoardPage() {
           break;
         } catch (e) {
           failed.current.add(j.id);
-          out.push({ ok: false, text: `${j.mo_no} could not start: ${errorMessage(e)}` });
+          out.push({ ok: false, text: `${j.mo_no} could not start: ${errorMessage(e)}`, moId: j.id });
         }
       }
     }
@@ -204,7 +204,7 @@ export function PrinterBoardPage() {
       {messages.length > 0 && (
         <div className="notice-stack">
           {messages.map((m, i) => (
-            <div key={i} className={`notice ${m.ok ? 'ok' : 'warn'}`}>{m.text}<FixLinks text={m.text} /></div>
+            <div key={i} className={`notice ${m.ok ? 'ok' : 'warn'}`}>{m.text}{m.moId && /Not enough/.test(m.text) && (<span className="fix-links"><span className="fix-label">All parts at once:</span><Link to={`/production/${m.moId}`}>Order all missing parts for this print</Link></span>)}<FixLinks text={m.text} /></div>
           ))}
         </div>
       )}

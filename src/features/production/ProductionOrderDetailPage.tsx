@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FixLinks } from '../../app/ErrorFix';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
@@ -10,7 +10,7 @@ import { JournalTables } from '../../app/JournalTables';
 import { MoStatusBadge, hoursText, nowLocalInput, toLocalInput, useProductionRefData } from './productionShared';
 
 interface ComponentView extends ProductionOrderComponent {
-  item: Pick<Item, 'id' | 'sku' | 'name' | 'uom'>;
+  item: Pick<Item, 'id' | 'sku' | 'name' | 'uom' | 'item_type'>;
 }
 
 interface View {
@@ -32,7 +32,7 @@ async function load(id: string): Promise<View> {
   const [item, components, locations, ledger, accounts, so, avail] = await Promise.all([
     c.from('items').select('*').eq('id', mo.item_id).single().then(unwrap<Item>),
     c.from('production_order_components')
-      .select('*, item:items(id, sku, name, uom)')
+      .select('*, item:items(id, sku, name, uom, item_type)')
       .eq('mo_id', id)
       .then((r) => unwrap(r) as unknown as ComponentView[]),
     c.from('locations').select('*').in('id', [mo.location_id, mo.output_location_id]).then(unwrap<Location[]>),
@@ -138,7 +138,7 @@ export function ProductionOrderDetailPage() {
             <div className="notice warn">
               <strong>Can't issue yet.</strong> {data.build.name} is short:{' '}
               {short.map((c) => `${c.item.name} (needs ${qty(c.qty_required, c.item.uom)}, has ${qty(data.stock.get(c.item_id) ?? 0, c.item.uom)})`).join('; ')}.{' '}
-              <Link to="/mrp">MRP</Link> shows what to order.
+              <Link to="/mrp">MRP</Link> shows what to order, or order everything below in one click.
             </div>
           ) : (
             <p className="muted">Issuing takes every component out of {data.build.name} at its weighted-average cost and moves the value into Work in process. The start time is recorded.</p>
@@ -172,6 +172,9 @@ export function ProductionOrderDetailPage() {
             )}
           </div>
         </div>
+      )}
+      {mo.status === 'planned' && short.length > 0 && (
+        <OrderMissingParts short={short} stock={data.stock} buildId={mo.location_id} moNo={mo.mo_no} />
       )}
 
       {mo.status === 'in_progress' && (
@@ -499,6 +502,145 @@ function PrinterPicker({ mo }: { mo: ProductionOrder }) {
       )}
       <Link className="btn link" to="/production/printers">Printer board</Link>
       {err && <span className="bad small">{err}</span>}
+    </div>
+  );
+}
+
+interface SupplierPrice {
+  item_id: string;
+  supplier_id: string;
+  purchase_uom: string;
+  stock_per_purchase_unit: number;
+  unit_cost: number;
+  is_preferred: boolean;
+  supplier: { name: string } | null;
+}
+
+/**
+ * Every part this print is short of, grouped by each part's preferred supplier,
+ * with one click that creates and sends all the purchase orders (one per supplier),
+ * shipped to the build location. Parts we make link to a production order instead.
+ */
+function OrderMissingParts({
+  short,
+  stock,
+  buildId,
+  moNo,
+}: {
+  short: ComponentView[];
+  stock: Map<string, number>;
+  buildId: string;
+  moNo: string;
+}) {
+  const ids = short.map((c) => c.item_id);
+  const { data: prices } = useLiveQuery(
+    async () =>
+      ids.length === 0
+        ? []
+        : (unwrap(
+            await db()
+              .from('item_suppliers')
+              .select('item_id, supplier_id, purchase_uom, stock_per_purchase_unit, unit_cost, is_preferred, supplier:suppliers(name)')
+              .in('item_id', ids),
+          ) as unknown as SupplierPrice[]),
+    ['item_suppliers', 'purchase_orders'],
+    [ids.join(',')],
+  );
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ ok: boolean; text: ReactNode }[]>([]);
+  if (short.length === 0) return null;
+
+  // Pick each part's preferred (else cheapest) supplier and round up to whole purchase units.
+  const groups = new Map<string, { name: string; lines: { c: ComponentView; units: number; uom: string; cost: number }[] }>();
+  const made: ComponentView[] = [];
+  const noSupplier: ComponentView[] = [];
+  for (const c of short) {
+    if (c.item.item_type !== 'purchased') {
+      made.push(c);
+      continue;
+    }
+    const p = (prices ?? [])
+      .filter((x) => x.item_id === c.item_id)
+      .sort((a, b) => Number(b.is_preferred) - Number(a.is_preferred) || Number(a.unit_cost) - Number(b.unit_cost))[0];
+    if (!p) {
+      noSupplier.push(c);
+      continue;
+    }
+    const need = Number(c.qty_required) - (stock.get(c.item_id) ?? 0);
+    const pack = Number(p.stock_per_purchase_unit) || 1;
+    const units = Math.max(1, Math.ceil(need / pack));
+    const g = groups.get(p.supplier_id) ?? { name: p.supplier?.name ?? 'Supplier', lines: [] };
+    g.lines.push({ c, units, uom: p.purchase_uom, cost: units * Number(p.unit_cost) });
+    groups.set(p.supplier_id, g);
+  }
+
+  async function orderAll() {
+    setBusy(true);
+    const out: { ok: boolean; text: ReactNode }[] = [];
+    for (const [sid, g] of groups) {
+      try {
+        const id = await rpc<string>('create_purchase_order', {
+          p: {
+            supplier_id: sid,
+            source: 'mrp',
+            ship_to_location_id: buildId,
+            notes: `Missing parts for ${moNo}`,
+            lines: g.lines.map((l) => ({ item_id: l.c.item_id, qty: l.units })),
+          },
+        });
+        out.push({ ok: true, text: <>Purchase order sent to {g.name}. <Link to={`/purchasing/${id}`}>Open it</Link></> });
+      } catch (e) {
+        out.push({ ok: false, text: `${g.name}: ${errorMessage(e)}` });
+      }
+    }
+    setDone(out);
+    setBusy(false);
+  }
+
+  const poCount = groups.size;
+  return (
+    <div className="card order-missing" id="missing-parts">
+      <h2 style={{ marginTop: 0 }}>Order all missing parts</h2>
+      {prices === null ? (
+        <p className="muted">Looking up suppliers…</p>
+      ) : (
+        <>
+          {[...groups.values()].map((g) => (
+            <div key={g.name} className="order-missing-group">
+              <strong>{g.name}</strong>
+              <ul>
+                {g.lines.map((l) => (
+                  <li key={l.c.item_id}>
+                    {l.c.item.name}: order {qty(l.units)} {l.uom}
+                    <span className="muted small"> (short {qty(Number(l.c.qty_required) - (stock.get(l.c.item_id) ?? 0), l.c.item.uom)}, about {money(l.cost)})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {made.map((c) => (
+            <div key={c.item_id} className="small">
+              {c.item.name} is made here: <Link to={`/production/new?item=${c.item_id}&qty=${Math.ceil(Number(c.qty_required) - (stock.get(c.item_id) ?? 0))}`}>plan a production order</Link>
+            </div>
+          ))}
+          {noSupplier.map((c) => (
+            <div key={c.item_id} className="small bad">
+              {c.item.name} has no supplier yet: <Link to="/suppliers">add it to a supplier</Link>
+            </div>
+          ))}
+          {poCount > 0 && done.length === 0 && (
+            <button className="btn primary" disabled={busy} onClick={orderAll}>
+              {busy ? 'Sending…' : `Order all missing parts (${poCount} purchase order${poCount === 1 ? '' : 's'})`}
+            </button>
+          )}
+          {done.map((d, i) => (
+            <div key={i} className={`notice ${d.ok ? 'ok' : 'error'} spaced`}>{d.text}</div>
+          ))}
+          {done.some((d) => d.ok) && (
+            <p className="muted small">When the parts arrive, receive the purchase orders, then click Issue components &amp; start.</p>
+          )}
+        </>
+      )}
     </div>
   );
 }
