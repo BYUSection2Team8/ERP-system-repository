@@ -88,7 +88,16 @@ export function SalesOrderDetailPage() {
 
       {order.status === 'placed' && (
         <div className="card action-card">
-          {short.length > 0 ? (
+          {short.length > 0 && !short.some((l) => backorders.some((b) => b.so_line_id === l.id)) ? (
+            <div className="notice">
+              <strong>Scheduled, not due yet.</strong> {location.name} doesn't have enough today:{' '}
+              {short
+                .map((l) => `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)})`)
+                .join('; ')}
+              . It is needed {order.need_date ? `by ${date(order.need_date)}` : 'later'}, so it is not a backorder yet: MRP plans the production or purchase,
+              and it counts as backordered only if it is still short when it comes due.
+            </div>
+          ) : short.length > 0 ? (
             <div className="notice warn">
               <strong>Backordered.</strong> {location.name} is short:{' '}
               {short

@@ -124,6 +124,9 @@ jobs:
       - name: Cancel reason check
         run: bash supabase/tests/run_sql.sh supabase/tests/cancel_reason_check.sql
 
+      - name: Due backorders check (031)
+        run: bash supabase/tests/run_sql.sh supabase/tests/due_backorders_check.sql
+
       # Last on this database: the website's "Reseed data through yesterday" wipes and
       # regenerates everything, then the data checks run again on the new history.
       - name: Reseed through yesterday (website button), then re-check
