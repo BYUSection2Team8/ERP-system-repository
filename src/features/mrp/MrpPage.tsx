@@ -94,14 +94,16 @@ export function MrpPage() {
       nameMatch(pid) &&
       (!actionOnly || data.parents.get(pid)!.some((r) => r.planned_plates > 0)),
   );
-  // With a product chosen, show the parts its bill of materials uses.
-  const partsOfFamily = family
-    ? new Set(data.boms.filter((b) => familyOf(b.parent_item_id) === family).map((b) => b.component_item_id))
-    : null;
+  // With a product chosen or searched for, show the parts its bill of materials uses
+  // (a search can also name a part directly, e.g. "bearing" or "PLA").
+  const scoped = family !== '' || term !== '';
+  const matchedProducts = parentIds.filter((pid) => (!family || familyOf(pid) === family) && nameMatch(pid));
+  const partsOfShown = new Set(
+    data.boms.filter((b) => matchedProducts.includes(b.parent_item_id)).map((b) => b.component_item_id),
+  );
   const shownComps = compIds.filter(
     (cid) =>
-      (!partsOfFamily || partsOfFamily.has(cid)) &&
-      (nameMatch(cid) || (family !== '' && !term)) &&
+      (!scoped || partsOfShown.has(cid) || (!family && term !== '' && nameMatch(cid))) &&
       (!actionOnly || data.comps.get(cid)!.some((r) => Number(r.planned_order_units) > 0)),
   );
   const filtered = family !== '' || term !== '' || actionOnly;
