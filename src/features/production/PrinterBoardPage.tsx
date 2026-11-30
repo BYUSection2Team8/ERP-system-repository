@@ -195,11 +195,11 @@ export function PrinterBoardPage() {
         const running = data.jobs.filter((j) => j.status === 'in_progress');
         const queued = data.jobs.filter((j) => j.status === 'planned');
         const queueHours = queued.reduce((s, j) => s + (j.plates * Number(j.item?.print_minutes ?? 60)) / 60, 0);
-        const busy = data.printers.filter((p) => running.some((j) => j.printer_id === p.id)).length;
+        const busyCount = data.printers.filter((p) => running.some((j) => j.printer_id === p.id)).length;
         return (
           <>
             <div className="stats">
-              <Stat label="Printers busy" value={`${busy} of ${data.printers.filter((p) => p.is_active).length}`} />
+              <Stat label="Printers busy" value={`${busyCount} of ${data.printers.filter((p) => p.is_active).length}`} />
               <Stat label="Prints running" value={running.length} />
               <Stat label="Waiting for a printer" value={queued.length} hint={`${queueHours.toFixed(1)} print hours planned`} />
             </div>
