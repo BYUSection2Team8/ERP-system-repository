@@ -542,3 +542,4 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .db-switch.compact.demo select { background: #dcf5ef; color: #17714f; border-color: #8fd3bd; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
+.toolbar.mrp-filters { align-items: center; }
