@@ -3,7 +3,7 @@ import type { Account, Backorder, Customer, Item, LedgerRow, Location, SalesOrde
 import { useLiveQuery } from '../../lib/useLiveQuery';
 
 export interface OrderLineView extends SalesOrderLine {
-  item: Pick<Item, 'id' | 'sku' | 'barcode' | 'name' | 'uom'>;
+  item: Pick<Item, 'id' | 'sku' | 'barcode' | 'name' | 'uom' | 'item_type'>;
 }
 
 export interface ReturnSummary {
@@ -36,7 +36,7 @@ async function loadOrder(id: string): Promise<OrderView> {
   if (!order) throw new Error('That sales order does not exist.');
   const [lines, customer, location, reason, cashier, ledger, accounts, backorders, returns, stock] = await Promise.all([
     c.from('sales_order_lines')
-      .select('*, item:items(id, sku, barcode, name, uom)')
+      .select('*, item:items(id, sku, barcode, name, uom, item_type)')
       .eq('so_id', id)
       .order('line_no')
       // item_id is a foreign key, so PostgREST embeds one object, not an array.

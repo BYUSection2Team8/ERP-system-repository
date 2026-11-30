@@ -133,6 +133,9 @@ jobs:
       - name: Total lead time for a quantity (034)
         run: bash supabase/tests/run_sql.sh supabase/tests/lead_time_check.sql
 
+      - name: Portal shipping (035)
+        run: bash supabase/tests/run_sql.sh supabase/tests/portal_shipping_check.sql
+
       # Last on this database: the website's "Reseed data through yesterday" wipes and
       # regenerates everything, then the data checks run again on the new history.
       - name: Reseed through yesterday (website button), then re-check
