@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ShowMath } from '../../app/ShowMath';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
@@ -203,7 +204,7 @@ export function PrinterBoardPage() {
       {messages.length > 0 && (
         <div className="notice-stack">
           {messages.map((m, i) => (
-            <div key={i} className={`notice ${m.ok ? 'ok' : 'warn'}`}>{m.text}</div>
+            <div key={i} className={`notice ${m.ok ? 'ok' : 'warn'}`}>{m.text}<FixLinks text={m.text} /></div>
           ))}
         </div>
       )}

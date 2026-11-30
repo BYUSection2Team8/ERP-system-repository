@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -191,7 +192,7 @@ export function PosPage() {
               <Link to="/inventory/transfer">Transfer stock</Link> or <Link to="/sales/new">create a sales order</Link> (it will be backordered).
             </div>
           )}
-          {saleError && <div className="notice error">{saleError}</div>}
+          {saleError && <div className="notice error">{saleError}<FixLinks text={saleError} /></div>}
           <button
             className="btn primary big"
             disabled={busy || !quote || pricing || shortages.length > 0 || (change !== null && change < 0)}

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -118,7 +119,7 @@ export function ReorderPlanningPage() {
         Position = on hand + on order − committed. Order-by = the day the position is expected to reach the reorder point.
       </div>
 
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
       {po.error && <div className="notice error spaced">{po.error}</div>}
 
       {(bySupplier.size > 0 || makeBelow.length > 0) && (

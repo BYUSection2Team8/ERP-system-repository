@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -218,7 +219,7 @@ export function TransferPage() {
           </div>
         )}
         {problems.length > 0 && <div className="notice warn">{problems.map((p) => <div key={p}>{p}</div>)}</div>}
-        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.text} {result.ok && <Link to="/inventory">View inventory</Link>}</div>}
+        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.text}<FixLinks text={result.text} /> {result.ok && <Link to="/inventory">View inventory</Link>}</div>}
 
         <div>
           <button className="btn primary" disabled={busy || lines.length === 0 || problems.length > 0 || from === to}>
