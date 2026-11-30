@@ -272,6 +272,11 @@ a.btn { text-decoration: none; display: inline-block; }
 .label-name { font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .label-price { font-weight: 700; }
 .label .barcode { max-width: 100%; height: auto; }
+/* Large labels: Avery 5163 (US Letter, 2 x 5, 4in x 2in) with big bars and name */
+.label-sheet.large { grid-template-columns: repeat(2, 4in); grid-auto-rows: 2in; column-gap: 0.1875in; padding: 0.5in 0.15625in; }
+.label-sheet.large .label { padding: 0.15in 0.22in; gap: 0.08in; }
+.label-sheet.large .label-top { font-size: 14pt; line-height: 1.15; }
+.label-sheet.large .label .barcode { max-width: 100%; }
 
 /* Sales: POS + sales orders */
 .pos-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 1rem; align-items: start; }
