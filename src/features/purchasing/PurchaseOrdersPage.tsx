@@ -59,7 +59,29 @@ export function PurchaseOrdersPage() {
   const { data, error, loading } = useLiveQuery(() => load(tab), ['purchase_orders', 'purchase_order_lines', 'po_receipts', 'supplier_payments'], [tab]);
   const [paying, setPaying] = useState<string | null>(null);
   const [payResult, setPayResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [receiving, setReceiving] = useState<string | null>(null);
+  const [recvResult, setRecvResult] = useState<{ ok: boolean; text: string }[]>([]);
   const today = localToday();
+
+  /** Receive everything still open on the given POs (each into its ship-to location). */
+  async function receiveAll(ids: string[], label: string) {
+    if (ids.length === 0) return;
+    if (!window.confirm(`Receive ${label}? Every open line comes in at its ordered quantity, into each PO's ship-to location, and the supplier bills are added.`)) return;
+    setReceiving(ids.length === 1 ? ids[0] : 'all');
+    setRecvResult([]);
+    const out: { ok: boolean; text: string }[] = [];
+    for (const id of ids) {
+      const no = data?.pos.find((p) => p.id === id)?.po_no ?? 'A purchase order';
+      try {
+        await rpc('receive_purchase_order', { p_po_id: id });
+        out.push({ ok: true, text: `${no} received in full.` });
+      } catch (e) {
+        out.push({ ok: false, text: `${no}: ${errorMessage(e)}` });
+      }
+    }
+    setRecvResult(out);
+    setReceiving(null);
+  }
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -124,7 +146,19 @@ export function PurchaseOrdersPage() {
               ))}
             </div>
             <input className="grow" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search PO number or supplier" aria-label="Search purchase orders" />
+            {data.openValue.size > 0 && (
+              <button
+                className="btn primary"
+                disabled={receiving !== null}
+                onClick={() => receiveAll([...data.openValue.keys()], `all ${data.openValue.size} open purchase order${data.openValue.size === 1 ? '' : 's'}`)}
+              >
+                {receiving === 'all' ? 'Receiving…' : `Receive all open POs (${data.openValue.size})`}
+              </button>
+            )}
           </div>
+          {recvResult.map((r, i) => (
+            <div key={i} className={`notice ${r.ok ? 'ok' : 'error'} spaced`}>{r.text}</div>
+          ))}
 
           {rows.length === 0 ? (
             <div className="card muted">No purchase orders here.</div>
@@ -140,6 +174,7 @@ export function PurchaseOrdersPage() {
                     <th>Source</th>
                     <th>Status</th>
                     <th className="num">Open value</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -154,6 +189,13 @@ export function PurchaseOrdersPage() {
                         <td>{poSourceLabels[p.source] ?? p.source}</td>
                         <td><PoStatusBadge status={p.status} /></td>
                         <td className="num">{data.openValue.has(p.id) ? money(data.openValue.get(p.id)) : '—'}</td>
+                        <td className="num" onClick={(e) => e.stopPropagation()}>
+                          {(p.status === 'sent' || p.status === 'partial') && (
+                            <button className="btn small" disabled={receiving !== null} onClick={() => receiveAll([p.id], p.po_no)}>
+                              {receiving === p.id ? 'Receiving…' : 'Receive all'}
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
