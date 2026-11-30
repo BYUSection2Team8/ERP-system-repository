@@ -543,3 +543,8 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
 .toolbar.mrp-filters { align-items: center; }
+
+/* "When can we have it?" lead-time panel (034) */
+.card.lead-time { margin-top: 0.75rem; }
+.lead-time-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; }
+.lead-time ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
