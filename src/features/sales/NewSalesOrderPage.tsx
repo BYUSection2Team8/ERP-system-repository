@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { useNavigate } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -220,7 +221,7 @@ export function NewSalesOrderPage() {
               The order can still be placed; it waits as a backorder until stock arrives.
             </div>
           )}
-          {saveError && <div className="notice error">{saveError}</div>}
+          {saveError && <div className="notice error">{saveError}<FixLinks text={saveError} /></div>}
           <button className="btn primary big" disabled={busy || !quote || pricing} onClick={save}>
             {busy ? 'Placing order…' : 'Place order'}
           </button>

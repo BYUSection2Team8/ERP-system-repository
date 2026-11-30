@@ -555,3 +555,8 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .pos-pick { color: var(--navy-2); }
 .start-on { display: inline-flex; gap: 0.35rem; align-items: center; }
 .start-on select { padding: 0.25rem 0.4rem; font-size: 0.82rem; }
+
+/* "Fix it" links under error messages */
+.fix-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.88rem; }
+.fix-links .fix-label { font-weight: 600; }
+.fix-links a { font-weight: 500; }

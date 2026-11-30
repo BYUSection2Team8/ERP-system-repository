@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
@@ -94,7 +95,7 @@ export function PeriodicReviewPage() {
         {data.drafts > 0 && <> There {data.drafts === 1 ? 'is' : 'are'} <Link to="/purchasing?tab=draft">{data.drafts} draft purchase order{data.drafts === 1 ? '' : 's'}</Link> waiting for approval (drafts don't count as on order yet).</>}
       </div>
 
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
 
       {rows.length === 0 ? (
         <div className="card muted">Every purchased item is at or above its order-up-to level. You can still record the review.</div>

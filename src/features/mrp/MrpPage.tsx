@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { FixLinks } from '../../app/ErrorFix';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import { date, money, qty } from '../../lib/format';
@@ -54,7 +55,8 @@ function periodLabel(isoDate: string, i: number, mode: Mode): string {
 export function MrpPage() {
   const [mode, setMode] = useState<Mode>('week');
   const [forecast, setForecast] = useState(false);
-  const [search, setSearch] = useState('');
+  const [urlParams] = useSearchParams();
+  const [search, setSearch] = useState(urlParams.get('q') ?? '');
   const [family, setFamily] = useState('');
   const [actionOnly, setActionOnly] = useState(false);
   const { data, error, loading } = useLiveQuery(() => load(mode, forecast), [
@@ -220,7 +222,7 @@ export function MrpPage() {
         (spools of 985 g, each) and must be ordered by the need date − supplier lead time.
       </div>
 
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
 
       <h2>Suggested purchase orders</h2>
       {bySupplier.size === 0 ? (

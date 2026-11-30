@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FixLinks } from './ErrorFix';
 import type { Location } from '../lib/types';
 
 // Small shared building blocks so every screen looks the same.
@@ -20,7 +21,7 @@ export function Loading({ what = 'data' }: { what?: string }) {
 }
 
 export function ErrorNotice({ message }: { message: string }) {
-  return <div className="notice error">{message}</div>;
+  return <div className="notice error">{message}<FixLinks text={message} /></div>;
 }
 
 export function Stat({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'warn' | 'bad' }) {

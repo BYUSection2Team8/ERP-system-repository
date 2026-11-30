@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link, useParams } from 'react-router-dom';
 import { JournalTables } from '../../app/JournalTables';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
@@ -260,7 +261,7 @@ export function PurchaseOrderDetailPage() {
         </div>
       )}
 
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
 
       <div className="detail-grid">
         <div>
