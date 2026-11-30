@@ -19,17 +19,19 @@ async function load(mode: Mode, forecast: boolean) {
   const c = db();
   const args = { p_periods: PERIODS[mode], p_period_days: mode === 'week' ? 7 : 1, p_forecast: forecast };
   const toWeek = <T,>(r: Bucketed<T>) => ({ ...r, week_no: r.period_no, week_start: r.period_start }) as unknown as T;
-  const [parents, comps, items, suppliers] = await Promise.all([
+  const [parents, comps, items, suppliers, boms] = await Promise.all([
     c.rpc('mrp_parent_buckets', args).then((r) => unwrap<Bucketed<ParentRow>[]>(r).map((x) => toWeek<ParentRow>(x))),
     c.rpc('mrp_component_buckets', args).then((r) => unwrap<Bucketed<MrpComponentRow>[]>(r).map((x) => toWeek<MrpComponentRow>(x))),
     c.from('items').select('*').then(unwrap<Item[]>),
     c.from('suppliers').select('*').then(unwrap<Supplier[]>),
+    c.from('boms').select('parent_item_id, component_item_id').then(unwrap<{ parent_item_id: string; component_item_id: string }[]>),
   ]);
   return {
     parents: group(parents),
     comps: group(comps),
     items: new Map(items.map((i) => [i.id, i])),
     suppliers: new Map(suppliers.map((s) => [s.id, s])),
+    boms,
   };
 }
 
@@ -52,6 +54,9 @@ function periodLabel(isoDate: string, i: number, mode: Mode): string {
 export function MrpPage() {
   const [mode, setMode] = useState<Mode>('week');
   const [forecast, setForecast] = useState(false);
+  const [search, setSearch] = useState('');
+  const [family, setFamily] = useState('');
+  const [actionOnly, setActionOnly] = useState(false);
   const { data, error, loading } = useLiveQuery(() => load(mode, forecast), [
     'sales_orders',
     'sales_order_lines',
@@ -73,6 +78,33 @@ export function MrpPage() {
   const weeks = [...data.parents.values(), ...data.comps.values()][0]?.map((r) => r.week_start) ?? [];
   const parentIds = [...data.parents.keys()].sort((a, b) => (data.items.get(a)?.name ?? '').localeCompare(data.items.get(b)?.name ?? ''));
   const compIds = [...data.comps.keys()].sort((a, b) => (data.items.get(a)?.name ?? '').localeCompare(data.items.get(b)?.name ?? ''));
+
+  // Filters: product family, name search, and "only items that need action".
+  const familyOf = (id: string) => data.items.get(id)?.product_family ?? data.items.get(id)?.name ?? '';
+  const families = [...new Set(parentIds.map(familyOf))].sort();
+  const term = search.trim().toLowerCase();
+  const words = term.split(/\s+/).filter(Boolean);
+  const nameMatch = (id: string) => {
+    const text = `${data.items.get(id)?.name ?? ''} ${data.items.get(id)?.sku ?? ''}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  const shownParents = parentIds.filter(
+    (pid) =>
+      (!family || familyOf(pid) === family) &&
+      nameMatch(pid) &&
+      (!actionOnly || data.parents.get(pid)!.some((r) => r.planned_plates > 0)),
+  );
+  // With a product chosen, show the parts its bill of materials uses.
+  const partsOfFamily = family
+    ? new Set(data.boms.filter((b) => familyOf(b.parent_item_id) === family).map((b) => b.component_item_id))
+    : null;
+  const shownComps = compIds.filter(
+    (cid) =>
+      (!partsOfFamily || partsOfFamily.has(cid)) &&
+      (nameMatch(cid) || (family !== '' && !term)) &&
+      (!actionOnly || data.comps.get(cid)!.some((r) => Number(r.planned_order_units) > 0)),
+  );
+  const filtered = family !== '' || term !== '' || actionOnly;
 
   // Suggested purchase orders: every planned order, grouped by preferred supplier.
   const bySupplier = new Map<string, MrpComponentRow[]>();
@@ -152,6 +184,31 @@ export function MrpPage() {
         </label>
       </div>
 
+      <div className="toolbar mrp-filters">
+        <select value={family} onChange={(e) => setFamily(e.target.value)} aria-label="Product">
+          <option value="">All products</option>
+          {families.map((f) => <option key={f} value={f}>{f}</option>)}
+        </select>
+        <input
+          className="grow"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search a product, color, part or SKU (e.g. Dragon Red, PLA, bearing)"
+          aria-label="Search MRP"
+        />
+        <label className="check">
+          <input type="checkbox" checked={actionOnly} onChange={(e) => setActionOnly(e.target.checked)} /> Only items that need action
+        </label>
+        {filtered && (
+          <button className="btn small" onClick={() => { setFamily(''); setSearch(''); setActionOnly(false); }}>
+            Clear filters
+          </button>
+        )}
+        <span className="muted small">
+          Showing {shownParents.length} of {parentIds.length} products · {shownComps.length} of {compIds.length} parts
+        </span>
+      </div>
+
       <div className="card muted small">
         <strong>How MRP works here.</strong> (1) Gross demand = open quantity on placed sales orders, in the {mode === 'week' ? 'week' : 'day'} it is needed (overdue goes in the first {mode === 'week' ? 'week' : 'day'})
         {forecast && <>, or the forecast for that {mode === 'week' ? 'week' : 'day'} when it is larger (average daily sales × days; the first week counts from today)</>}.
@@ -223,7 +280,9 @@ export function MrpPage() {
       {parentIds.length === 0 ? (
         <p className="muted">No placed sales orders for made items in {horizon}{forecast ? ', and no sales history to forecast from' : '. Turn on the sales forecast to plan from recent sales'}.</p>
       ) : (
-        parentIds.map((pid) => {
+        shownParents.length === 0 ? (
+          <p className="muted">No products match the filters.</p>
+        ) : shownParents.map((pid) => {
           const rows = data.parents.get(pid)!;
           const item = data.items.get(pid);
           const upp = Number(item?.units_per_plate ?? 1);
@@ -278,7 +337,9 @@ export function MrpPage() {
       {compIds.length === 0 ? (
         <p className="muted">No component requirements in {horizon}: no planned production needs parts.</p>
       ) : (
-        compIds.map((cid) => {
+        shownComps.length === 0 ? (
+          <p className="muted">No parts match the filters.</p>
+        ) : shownComps.map((cid) => {
           const rows = data.comps.get(cid)!;
           const item = data.items.get(cid);
           const uom = item?.uom ?? 'ea';
