@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat, shortLocation } from '../../app/ui';
+import { ProductPhoto, productPhotoUrl } from '../../app/ProductPhoto';
 import { db, unwrap } from '../../lib/db';
 import { dateTime, gramsInPacks, money, qty, sourceLabels, unitCost } from '../../lib/format';
 import type { InventoryTxn } from '../../lib/types';
@@ -95,6 +96,11 @@ export function ItemDetailPage() {
 
       <div className="detail-grid">
         <div className="card">
+          {productPhotoUrl(item) && (
+            <div className="item-hero">
+              <ProductPhoto item={item} size={220} />
+            </div>
+          )}
           <div className="barcode-box">
             <Barcode value={item.barcode} height={50} moduleWidth={1.6} />
           </div>

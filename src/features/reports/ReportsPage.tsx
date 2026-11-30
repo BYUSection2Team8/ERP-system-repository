@@ -10,6 +10,7 @@ import { loadReorderPlan, n, reorderTables, type ReorderRow } from '../purchasin
 import { BarChart, DateRange, NamedBars, shortDate } from './reportsShared';
 import { ShowMath } from '../../app/ShowMath';
 import { PatternsReport } from './PatternsReport';
+import { ProductPhoto } from '../../app/ProductPhoto';
 
 // Manager reports (rubric capability 10). Every figure comes from a database
 // function or view over stored transactions, and reloads live.
@@ -276,8 +277,13 @@ function TopSellersReport({ from, to, range }: { from: string; to: string; range
                   <tr key={r.item_id}>
                     <td className="muted">{i + 1}</td>
                     <td>
-                      {group === 'item' ? <Link to={`/inventory/item/${r.item_id}`}>{r.name}</Link> : r.name}
-                      {r.sku && <div className="muted small">{r.sku}</div>}
+                      <div className="with-photo">
+                        <ProductPhoto item={r} size={32} />
+                        <div>
+                          {group === 'item' ? <Link to={`/inventory/item/${r.item_id}`}>{r.name}</Link> : r.name}
+                          {r.sku && <div className="muted small">{r.sku}</div>}
+                        </div>
+                      </div>
                     </td>
                     <td className="num">{Number(r.units_sold).toLocaleString()}</td>
                     <td className="num strong">{money(r.net_revenue)}</td>

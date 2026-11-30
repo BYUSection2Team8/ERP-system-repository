@@ -68,6 +68,61 @@ code { background: #eef1f5; padding: 0 4px; border-radius: 4px; font-size: 0.9em
 .login-brand { display: flex; align-items: center; gap: 0.8rem; }
 .login-brand h1 { margin: 0; font-size: 1.35rem; }
 .login-brand p { margin: 0; }
+
+/* Split login: printer photo on the left, sign-in on the right (photo strip on top on phones). */
+.login-split { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); background: var(--bg); }
+.login-photo {
+  position: relative;
+  background-color: #0b1730;
+  background-position: center 55%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 2.5rem;
+}
+.login-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 40, 75, 0.15) 0%, rgba(20, 40, 75, 0.25) 50%, rgba(11, 23, 48, 0.92) 100%);
+}
+.login-photo > * { position: relative; z-index: 1; }
+.login-photo h2 { font-size: 2rem; margin: 0 0 0.4rem; line-height: 1.15; }
+.login-photo p { margin: 0; color: #cfe0f5; max-width: 36ch; font-size: 1.02rem; }
+.login-side { display: grid; place-items: center; padding: 2rem 16px; }
+.login-card.plain { background: none; box-shadow: none; padding: 0; }
+@media (max-width: 760px) {
+  .login-split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-photo { min-height: 200px; padding: 1.25rem 16px; background-position: center 58%; }
+  .login-photo h2 { font-size: 1.35rem; }
+  .login-photo p { font-size: 0.9rem; }
+  .login-side { place-items: start center; padding: 1.5rem 16px 2rem; }
+}
+
+/* Product photos */
+.product-photo { display: inline-block; flex-shrink: 0; border-radius: 6px; object-fit: cover; background: #fff; border: 1px solid var(--border); vertical-align: middle; }
+.product-photo.placeholder { display: inline-grid; place-items: center; color: #fff; font-weight: 700; letter-spacing: 0.02em; border: none; }
+.with-photo { display: flex; align-items: center; gap: 0.65rem; }
+.with-photo > div { min-width: 0; }
+.item-hero { display: flex; justify-content: center; margin-bottom: 1rem; }
+.item-hero .product-photo { width: 100% !important; max-width: 360px; height: auto !important; aspect-ratio: 4 / 3; border-radius: var(--radius); }
+
+/* POS product tiles */
+.pos-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; }
+.pos-tile { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.5rem; background: var(--surface); display: flex; flex-direction: column; gap: 0.2rem; transition: box-shadow 0.15s, border-color 0.15s; }
+.pos-tile:hover { border-color: var(--teal); box-shadow: 0 4px 14px rgba(20, 40, 75, 0.1); }
+.pos-tile .pos-tile-photo { width: 100% !important; height: auto !important; aspect-ratio: 4 / 3; margin-bottom: 0.25rem; }
+.pos-tile-name { font-weight: 600; font-size: 0.88rem; line-height: 1.2; }
+.pos-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
+.chip { font: inherit; font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 99px; border: 1px solid var(--border); background: #eef1f5; color: var(--text); cursor: pointer; }
+.chip:hover { background: var(--teal); border-color: var(--teal); color: var(--navy); }
+.chip.out { color: var(--muted); border-style: dashed; background: none; }
+@media (max-width: 760px) {
+  .pos-products { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+}
 label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; font-weight: 500; }
 input, select, textarea {
   font: inherit;
@@ -379,6 +434,7 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .product-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.9rem; display: flex; flex-direction: column; gap: 0.5rem; }
 .product-card h3 { margin: 0; font-size: 1rem; }
 .product-card .price { font-weight: 700; font-size: 1.1rem; }
+.product-card .product-card-photo { width: calc(100% + 1.8rem) !important; height: auto !important; aspect-ratio: 4 / 3; margin: -0.9rem -0.9rem 0.25rem; border: none; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; }
 .swatches { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 .swatch { border: 1px solid var(--border); background: var(--surface); border-radius: 99px; padding: 0.2rem 0.6rem; font: inherit; font-size: 0.82rem; cursor: pointer; }
 .swatch.active { border-color: var(--navy); background: var(--navy); color: #fff; }

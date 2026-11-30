@@ -13,6 +13,7 @@ import { TrackingCard } from '../tracking/TrackingCard';
 import { customerBreakdown } from '../inventory/availableDates';
 import { trackingUrl } from '../tracking/tracking';
 import { QuoteFields, QuoteResult, emptyQuoteForm, quotePayload, useCustomQuote, type QuoteForm } from '../quotes/quoteShared';
+import { ProductPhoto } from '../../app/ProductPhoto';
 import {
   readCart,
   useCatalog,
@@ -192,6 +193,7 @@ function ProductCard({
   const inCart = cartQty(v.item_id);
   return (
     <div className="product-card">
+      <ProductPhoto item={{ name: family.name, product_family: family.key, sku: v.sku }} size={200} className="product-card-photo" />
       <h3>{family.name}</h3>
       <div className="price">{money(v.price)}</div>
       {family.variants.length > 1 && (
