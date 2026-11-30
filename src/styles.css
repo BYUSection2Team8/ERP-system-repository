@@ -565,3 +565,8 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .fix-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.88rem; }
 .fix-links .fix-label { font-weight: 600; }
 .fix-links a { font-weight: 500; }
+
+/* Production order: order all missing parts at once */
+.card.order-missing { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.order-missing-group ul { margin: 0.25rem 0 0.25rem 1.1rem; padding: 0; }
+.order-missing .btn.primary { align-self: flex-start; }
