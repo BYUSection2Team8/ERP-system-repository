@@ -362,3 +362,29 @@ function Accounting({ view }: { view: OrderView }) {
     </>
   );
 }
+
+/**
+ * Where to make a short order fillable: the item in MRP (filtered to it), and a
+ * production order (items we print) or a purchase order (items we buy) for the shortfall.
+ */
+function PlanLinks({ lines }: { lines: { item_id: string; qty: number | string; qty_fulfilled: number | string; item: { name: string; item_type: string } }[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <span className="fix-links">
+      <span className="fix-label">Plan it:</span>
+      {lines.map((l) => {
+        const need = Math.max(1, Math.ceil(Number(l.qty) - Number(l.qty_fulfilled)));
+        return (
+          <span key={l.item_id} className="plan-item">
+            <Link to={`/mrp?q=${encodeURIComponent(l.item.name)}`}>{l.item.name} in MRP</Link>
+            {l.item.item_type === 'purchased' ? (
+              <Link to={`/purchasing/new?item=${l.item_id}&qty=${need}`}>order {need}</Link>
+            ) : (
+              <Link to={`/production/new?item=${l.item_id}&qty=${need}`}>print {need}</Link>
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
