@@ -102,7 +102,7 @@ export function ItemDetailPage() {
             </div>
           )}
           <div className="barcode-box">
-            <Barcode value={item.barcode} height={50} moduleWidth={1.6} />
+            <Barcode value={item.barcode} height={80} moduleWidth={2} />
           </div>
           <dl className="facts">
             <dt>Barcode</dt><dd>{item.barcode}</dd>
