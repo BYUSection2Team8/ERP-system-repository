@@ -15,7 +15,7 @@ interface SimResult {
 
 /**
  * Demand simulator (wow factor #8): creates the orders the next day(s) would
- * bring, from the last 28 days of sales x weekday pattern x event. The orders
+ * bring (1 day up to a month), from the last 28 days of sales x weekday pattern x event. The orders
  * are real "Order placed" orders, so stock, backorders, MRP and the dashboard react.
  */
 export function DemandSimulator() {
@@ -47,7 +47,7 @@ export function DemandSimulator() {
       </p>
       <div className="inline-form">
         <select value={days} onChange={(e) => setDays(e.target.value)} aria-label="Days to simulate">
-          {[1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 1 ? 'Next day' : `Next ${d} days`}</option>)}
+          {[1, 2, 3, 5, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 1 ? 'Next day' : d === 30 ? 'Next month (30 days)' : `Next ${d} days`}</option>)}
         </select>
         <select value={event} onChange={(e) => setEvent(e.target.value)} aria-label="Event">
           <option value="">Normal demand</option>

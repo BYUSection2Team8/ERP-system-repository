@@ -4,12 +4,13 @@
 --   * one normal day: orders created, all "Order placed", marked [Simulated demand];
 --     reported units / value = the saved order lines / totals
 --   * expected units scale with the event: Black Friday = 2.5 x normal, slow = 0.5 x
---   * bad input refused; customers cannot run it
+--   * a 30-day run (030) spreads need dates over the month
+--   * bad input refused (1 to 31 days); customers cannot run it
 -- =============================================================================
 begin;
 
 do $$
-declare a jsonb; b jsonb; c jsonb; ids uuid[]; v_ok boolean;
+declare a jsonb; b jsonb; c jsonb; d jsonb; ids uuid[]; v_ok boolean;
 begin
   a := simulate_demand(1, null, 0.42);
   select array_agg(x::uuid) into ids from jsonb_array_elements_text(a->'order_ids') x;
@@ -25,8 +26,15 @@ begin
     format('Black Friday expected %s vs normal %s', b->>'expected_units', a->>'expected_units');
   assert abs((c->>'expected_units')::numeric - 0.5 * (a->>'expected_units')::numeric) < 0.05, 'slow week = half';
 
-  v_ok := false; begin perform simulate_demand(0); exception when others then v_ok := sqlerrm like '%1 to 7%'; end; assert v_ok, '0 days refused';
-  v_ok := false; begin perform simulate_demand(8); exception when others then v_ok := sqlerrm like '%1 to 7%'; end; assert v_ok, '8 days refused';
+  v_ok := false; begin perform simulate_demand(0); exception when others then v_ok := sqlerrm like '%1 to 31%'; end; assert v_ok, '0 days refused';
+  v_ok := false; begin perform simulate_demand(32); exception when others then v_ok := sqlerrm like '%1 to 31%'; end; assert v_ok, '32 days refused';
+
+  -- 030: a month-long run spreads need dates over the whole month (all four MRP weeks).
+  d := simulate_demand(30, null, 0.42);
+  select array_agg(x::uuid) into ids from jsonb_array_elements_text(d->'order_ids') x;
+  assert (d->>'days')::int = 30 and (d->>'orders')::int > 0, format('a month brings orders: %s', d - 'order_ids');
+  assert (select max(need_date) - min(need_date) from sales_orders where id = any(ids)) >= 21,
+    format('need dates span the month: %s to %s', (select min(need_date) from sales_orders where id = any(ids)), (select max(need_date) from sales_orders where id = any(ids)));
   v_ok := false; begin perform simulate_demand(1, 'parade'); exception when others then v_ok := sqlerrm like '%Unknown event%'; end; assert v_ok, 'unknown event refused';
 end $$;
 
