@@ -8,7 +8,7 @@ import { useAuth } from '../features/auth/AuthProvider';
 // this points to the screen that fixes it. Customers never see these.
 
 const NOT_ENOUGH = /Not enough (.+?) at (.+?): on hand (-?[\d.]+), needed ([\d.]+)/;
-const SPOOL = /spool|is not loaded in a printer/i;
+const SPOOL = /No spool with barcode|is not loaded in a printer|^SP-[0-9]+ is empty/;
 
 interface FixItem {
   id: string;
