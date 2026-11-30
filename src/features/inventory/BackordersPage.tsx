@@ -48,7 +48,7 @@ export function BackordersPage() {
     <div>
       <PageHeader
         title="Backorders"
-        subtitle="Open order lines that stock at their location can't cover yet, first come first served. The estimated date counts missing parts: wait for the slowest one (its open purchase order, else its supplier's lead time), then add production time. A print already running uses its due date."
+        subtitle="Open order lines that are due (needed within the item's lead time + the backorder window in Settings) and that stock at their location can't cover, first come first served. Orders needed later are scheduled, not backordered. The estimated date counts missing parts: wait for the slowest one (its open purchase order, else its supplier's lead time), then add production time. A print already running uses its due date."
       />
       {data.rows.length === 0 ? (
         <div className="card muted">Nothing is backordered. Every open order can be filled from stock.</div>
