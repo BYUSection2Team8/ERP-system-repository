@@ -49,5 +49,19 @@ begin
   assert exists (select 1 from v_backorders where so_id = far), 'the far order is a backorder once it is due';
 end $$;
 
+-- 032: the screens read v_backorders as the signed-in user, so a staff login
+-- must be able to query it (031 failed here with "permission denied for _local_date").
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000d1', 'due.staff@example.com');
+update profiles set role = 'staff' where id = '00000000-0000-0000-0000-0000000000d1';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', true);
+do $$
+declare n int;
+begin
+  select count(*) into n from v_backorders;
+  assert n >= 0, 'staff can read v_backorders';
+end $$;
+reset role;
+
 do $$ begin raise notice 'DUE BACKORDER CHECKS PASSED'; end $$;
 rollback;
