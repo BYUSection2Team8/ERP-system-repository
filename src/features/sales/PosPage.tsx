@@ -22,6 +22,7 @@ import {
 } from './salesShared';
 import { useOrder } from './useOrder';
 import { TrackingCard } from '../tracking/TrackingCard';
+import { ProductPhoto } from '../../app/ProductPhoto';
 
 /**
  * Point of sale (Campus Counter by default). One click runs pos_sale, which
@@ -135,6 +136,11 @@ export function PosPage() {
             Scan or search
             <ScanItemInput items={sellable} onPick={(item) => { setSaleError(null); setLines((ls) => addToCart(ls, item)); }} autoFocus />
           </label>
+          <ProductGrid
+            items={sellable}
+            available={available}
+            onPick={(item) => { setSaleError(null); setLines((ls) => addToCart(ls, item)); }}
+          />
           <CartTable
             lines={lines}
             setLines={setLines}
@@ -198,6 +204,45 @@ export function PosPage() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Photo tiles, one per product family; each color chip adds that variant to the cart. */
+function ProductGrid({ items, available, onPick }: { items: Item[]; available: (itemId: string) => number; onPick: (item: Item) => void }) {
+  const families = new Map<string, Item[]>();
+  for (const i of items) {
+    // One-off custom-quote prints stay search-only so they don't crowd the tiles.
+    if ((i as Item & { is_custom?: boolean }).is_custom) continue;
+    const key = i.product_family ?? i.name;
+    families.set(key, [...(families.get(key) ?? []), i]);
+  }
+  if (families.size === 0) return null;
+  return (
+    <div className="pos-products" aria-label="Products">
+      {[...families.entries()].map(([family, variants]) => (
+        <div key={family} className="pos-tile">
+          <ProductPhoto item={variants[0]} size={96} className="pos-tile-photo" />
+          <div className="pos-tile-name">{family}</div>
+          <div className="muted small">{money(variants[0].price)}</div>
+          <div className="pos-chips">
+            {variants.map((v) => {
+              const left = available(v.id);
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`chip ${left <= 0 ? 'out' : ''}`}
+                  title={`${v.name}: ${left} available here`}
+                  onClick={() => onPick(v)}
+                >
+                  {v.color ?? 'Add'}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

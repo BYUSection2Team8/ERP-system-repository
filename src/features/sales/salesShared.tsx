@@ -3,6 +3,7 @@ import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import { money, qty as fmtQty } from '../../lib/format';
 import type { Customer, DiscountType, Item, Quote, ReasonCode, SoStatus } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
+import { ProductPhoto } from '../../app/ProductPhoto';
 
 // Shared pieces for the POS and Sales Order screens.
 // Prices, discounts, shipping and tax are NEVER calculated here: the screens
@@ -207,9 +208,14 @@ export function CartTable({
             return (
               <tr key={l.item.id}>
                 <td>
-                  {l.item.name}
-                  <div className="muted small">{l.item.sku}</div>
-                  {short && <div className="small bad">{shortLabel}</div>}
+                  <div className="with-photo">
+                    <ProductPhoto item={l.item} size={36} />
+                    <div>
+                      {l.item.name}
+                      <div className="muted small">{l.item.sku}</div>
+                      {short && <div className="small bad">{shortLabel}</div>}
+                    </div>
+                  </div>
                 </td>
                 <td className={`num ${short ? 'bad' : ''}`}>{fmtQty(have, l.item.uom)}</td>
                 <td className="num">

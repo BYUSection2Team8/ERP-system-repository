@@ -64,8 +64,13 @@ export function LoginPage() {
 
   const signup = mode === 'signup';
   return (
-    <div className="login-screen">
-      <form className="login-card" onSubmit={signup ? handleSignUp : handleSignIn}>
+    <div className="login-split">
+      <section className="login-photo" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}login-photo.jpg)` }}>
+        <h2>Made layer by layer in Utah.</h2>
+        <p>Orders, printers, inventory and shipping for Poulson Prints, all in one place.</p>
+      </section>
+      <div className="login-side">
+      <form className="login-card plain" onSubmit={signup ? handleSignUp : handleSignIn}>
         <div className="login-brand">
           <Logo size={44} />
           <div>
@@ -130,6 +135,7 @@ export function LoginPage() {
         </button>
         {signup && <p className="muted small" style={{ margin: 0 }}>Staff accounts are created by Poulson Prints staff.</p>}
       </form>
+      </div>
     </div>
   );
 }

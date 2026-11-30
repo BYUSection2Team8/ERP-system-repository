@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat, shortLocation } from '../../app/ui';
+import { ProductPhoto } from '../../app/ProductPhoto';
 import { gramsInPacks, money, qty, unitCost } from '../../lib/format';
 import { ScanItemInput } from '../barcodes/ScanItemInput';
 import { categoryLabels, useInventoryData } from './useInventoryData';
@@ -104,8 +105,13 @@ export function InventoryPage() {
               return (
                 <tr key={i.id} className="clickable" onClick={() => navigate(`/inventory/item/${i.id}`)}>
                   <td>
-                    <div>{i.name}</div>
-                    <div className="muted small">{i.sku} · {categoryLabels[i.category]}</div>
+                    <div className="with-photo">
+                      <ProductPhoto item={i} size={36} />
+                      <div>
+                        <div>{i.name}</div>
+                        <div className="muted small">{i.sku} · {categoryLabels[i.category]}</div>
+                      </div>
+                    </div>
                   </td>
                   {locations.map((l) => {
                     const a = at(i.id, l.id);

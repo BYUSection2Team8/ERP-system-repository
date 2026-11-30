@@ -13,6 +13,7 @@ import { TrackingCard } from '../tracking/TrackingCard';
 import { customerBreakdown } from '../inventory/availableDates';
 import { trackingUrl } from '../tracking/tracking';
 import { QuoteFields, QuoteResult, emptyQuoteForm, quotePayload, useCustomQuote, type QuoteForm } from '../quotes/quoteShared';
+import { ProductPhoto } from '../../app/ProductPhoto';
 import {
   readCart,
   useCatalog,
