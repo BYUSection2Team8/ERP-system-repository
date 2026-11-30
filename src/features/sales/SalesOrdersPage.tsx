@@ -18,12 +18,22 @@ const tabs: { key: Tab; label: string }[] = [
 const statuses: SoStatus[] = ['placed', 'fulfilled', 'closed', 'cancelled'];
 const LIMIT = 200;
 
-async function load(tab: Tab) {
+type SortKey = "order_date" | "need_date";
+interface Sort { key: SortKey; asc: boolean }
+const sorts: { label: string; sort: Sort }[] = [
+  { label: "Order date: newest first", sort: { key: "order_date", asc: false } },
+  { label: "Order date: oldest first", sort: { key: "order_date", asc: true } },
+  { label: "Need-by date: soonest first", sort: { key: "need_date", asc: true } },
+  { label: "Need-by date: latest first", sort: { key: "need_date", asc: false } },
+];
+const sortId = (s: Sort) => `${s.key}:${s.asc ? "asc" : "desc"}`;
+
+async function load(tab: Tab, sort: Sort) {
   const c = db();
   let q = c.from('sales_orders').select('*');
   if (tab !== 'all') q = q.eq('status', tab);
   const [orders, counts, openValue, customers, locations, backorders] = await Promise.all([
-    q.order('order_date', { ascending: false }).limit(LIMIT).then(unwrap<SalesOrder[]>),
+    q.order(sort.key, { ascending: sort.asc, nullsFirst: false }).order('created_at', { ascending: sort.asc }).limit(LIMIT).then(unwrap<SalesOrder[]>),
     Promise.all(
       statuses.map((s) =>
         c.from('sales_orders').select('id', { count: 'exact', head: true }).eq('status', s).then((r) => {
@@ -50,12 +60,16 @@ async function load(tab: Tab) {
 export function SalesOrdersPage() {
   const [tab, setTab] = useState<Tab>('placed');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<Sort>({ key: "order_date", asc: false });
   const navigate = useNavigate();
   const { data, error, loading } = useLiveQuery(
-    () => load(tab),
+    () => load(tab, sort),
     ['sales_orders', 'sales_order_lines', 'inventory_txn', 'customers'],
-    [tab],
+    [tab, sort.key, sort.asc],
   );
+  /** Click a date header: sort by it; click again to flip the direction. */
+  const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, asc: !s.asc } : { key, asc: key === "need_date" }));
+  const arrow = (key: SortKey) => (sort.key === key ? (sort.asc ? " ▲" : " ▼") : "");
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -106,6 +120,13 @@ export function SalesOrdersPage() {
               ))}
             </div>
             <input className="grow" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order number or customer" aria-label="Search orders" />
+            <select
+              value={sortId(sort)}
+              onChange={(e) => setSort(sorts.find((x) => sortId(x.sort) === e.target.value)!.sort)}
+              aria-label="Sort orders"
+            >
+              {sorts.map((x) => <option key={sortId(x.sort)} value={sortId(x.sort)}>{x.label}</option>)}
+            </select>
           </div>
 
           {rows.length === 0 ? (
@@ -116,11 +137,11 @@ export function SalesOrdersPage() {
                 <thead>
                   <tr>
                     <th>Order</th>
-                    <th>Date</th>
+                    <th className="sortable" onClick={() => sortBy("order_date")} title="Sort by order date">Date{arrow("order_date")}</th>
                     <th>Customer</th>
                     <th>Channel</th>
                     <th>From</th>
-                    <th>Need by</th>
+                    <th className="sortable" onClick={() => sortBy("need_date")} title="Sort by need-by date">Need by{arrow("need_date")}</th>
                     <th>Status</th>
                     <th className="num">Total</th>
                   </tr>

@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
@@ -223,146 +223,111 @@ export function MrpPage() {
       {parentIds.length === 0 ? (
         <p className="muted">No placed sales orders for made items in {horizon}{forecast ? ', and no sales history to forecast from' : '. Turn on the sales forecast to plan from recent sales'}.</p>
       ) : (
-        <div className="table-wrap">
-          <table className="table mrp">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th></th>
-                {weeks.map((w, i) => <th key={w} className="num">{weekLabel(w, i)}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {parentIds.map((pid) => {
-                const rows = data.parents.get(pid)!;
-                const item = data.items.get(pid);
-                const covered = rows.every((r) => r.planned_plates === 0);
-                return (
-                  <Fragment key={pid}>
-                    {forecast && (
-                      <>
-                        <tr className="mrp-first">
-                          <td rowSpan={6} className="mrp-item">
-                            <ParentItemCell pid={pid} name={item?.name} upp={item?.units_per_plate} first={rows[0]} covered={covered} />
-                          </td>
-                          <td className="muted small">Confirmed orders</td>
-                          {rows.map((r) => <td key={r.week_no} className="num">{zero(r.order_demand)}</td>)}
-                        </tr>
-                        <tr>
-                          <td className="muted small">Forecast</td>
-                          {rows.map((r) => <td key={r.week_no} className="num">{zero(r.forecast_demand)}</td>)}
-                        </tr>
-                      </>
-                    )}
-                    <tr className={forecast ? '' : 'mrp-first'}>
-                      {!forecast && (
-                        <td rowSpan={4} className="mrp-item">
-                          <ParentItemCell pid={pid} name={item?.name} upp={item?.units_per_plate} first={rows[0]} covered={covered} />
-                        </td>
-                      )}
-                      <td className="muted small">Gross demand{forecast && <div>(larger of the two)</div>}</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{zero(r.gross_demand)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small">Open production</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{zero(r.scheduled_output)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small">Projected balance</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{qty(r.projected_balance)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small strong">Planned production</td>
-                      {rows.map((r) => (
-                        <td key={r.week_no} className="num">
-                          {r.planned_plates > 0 ? (
-                            <>
-                              <strong>{qty(r.planned_qty)}</strong> <span className="muted small">({r.planned_plates} pl.)</span>
-                              <div className={`small ${r.start_by && r.start_by < today ? 'bad' : 'muted'}`}>start {date(r.start_by).replace(/, \d{4}$/, '')}</div>
-                              <button className="btn link small" disabled={busy !== null} onClick={() => createMo(r)}>
-                                {busy === `${r.item_id}|${r.week_no}` ? 'Planning…' : 'Plan it'}
-                              </button>
-                            </>
-                          ) : (
-                            <span className="muted">0</span>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        parentIds.map((pid) => {
+          const rows = data.parents.get(pid)!;
+          const item = data.items.get(pid);
+          const upp = Number(item?.units_per_plate ?? 1);
+          const releases = releaseBuckets(rows, (r) => (r.planned_plates > 0 ? r.start_by : null), weeks, mode);
+          const book: BookRow[] = [
+            ...(forecast
+              ? [
+                  { label: 'Confirmed orders', sub: true, cells: rows.map((r) => zero(r.order_demand)) },
+                  { label: 'Forecast', sub: true, cells: rows.map((r) => zero(r.forecast_demand)) },
+                ]
+              : []),
+            { label: forecast ? 'Gross requirements (larger of the two)' : 'Gross requirements', cells: rows.map((r) => zero(r.gross_demand)) },
+            { label: 'Scheduled receipts', hint: 'open production orders', cells: rows.map((r) => zero(r.scheduled_output)) },
+            { label: 'Projected on hand', start: qty(rows[0].on_hand), cells: rows.map((r) => qty(r.projected_balance)) },
+            { label: 'Net requirements', cells: rows.map((r) => <span className={Number(r.net_requirement) > 0 ? 'bad' : ''}>{zero(r.net_requirement)}</span>) },
+            {
+              label: 'Planned order receipts',
+              cells: rows.map((r) => (r.planned_plates > 0 ? <><strong>{qty(r.planned_qty)}</strong><div className="muted small">{r.planned_plates} plate{r.planned_plates === 1 ? '' : 's'}</div></> : zero(0))),
+            },
+            {
+              label: 'Planned order releases',
+              strong: true,
+              cells: releases.map((list) =>
+                list.length === 0 ? zero(0) : list.map((r) => (
+                  <div key={r.week_no}>
+                    <strong>{qty(r.planned_qty)}</strong>
+                    <div className={`small ${r.start_by && r.start_by < today ? 'bad strong' : 'muted'}`}>
+                      start {date(r.start_by).replace(/, \d{4}$/, '')}{r.start_by && r.start_by < today ? ' (late)' : ''}
+                    </div>
+                    <button className="btn link small" disabled={busy !== null} onClick={() => createMo(r)}>
+                      {busy === `${r.item_id}|${r.week_no}` ? 'Planning…' : 'Release (plan it)'}
+                    </button>
+                  </div>
+                )),
+              ),
+            },
+          ];
+          return (
+            <MrpRecord
+              key={pid}
+              title={<Link to={`/inventory/item/${pid}`}>{item?.name}</Link>}
+              facts={[`LT = ${rows[0].lead_days} day${rows[0].lead_days === 1 ? '' : 's'}`, upp === 1 ? 'Q: L4L (lot for lot)' : `Q: multiples of ${upp} (one plate)`]}
+              note={rows.every((r) => r.planned_plates === 0) ? 'No production needed: stock and open production cover it' : undefined}
+              periods={weeks.map((w, i) => weekLabel(w, i))}
+              rows={book}
+            />
+          );
+        })
       )}
 
       <h2>Level 1 — components (filament and parts)</h2>
       {compIds.length === 0 ? (
         <p className="muted">No component requirements in {horizon}: no planned production needs parts.</p>
       ) : (
-        <div className="table-wrap">
-          <table className="table mrp">
-            <thead>
-              <tr>
-                <th>Component</th>
-                <th></th>
-                {weeks.map((w, i) => <th key={w} className="num">{weekLabel(w, i)}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {compIds.map((cid) => {
-                const rows = data.comps.get(cid)!;
-                const item = data.items.get(cid);
-                const uom = item?.uom ?? 'ea';
-                const sup = rows[0].supplier_id ? data.suppliers.get(rows[0].supplier_id) : undefined;
-                const coveredC = rows.every((r) => Number(r.planned_order_units) === 0);
-                return (
-                  <Fragment key={cid}>
-                    <tr className="mrp-first">
-                      <td rowSpan={5} className="mrp-item">
-                        <Link to={`/inventory/item/${cid}`}>{item?.name}</Link>
-                        <div className="muted small">
-                          On hand {qty(rows[0].on_hand, uom)} · {sup?.name ?? 'no supplier'} · lead {rows[0].lead_days} d
-                        </div>
-                        {coveredC && <div className="small good">Nothing to order: on hand + open POs cover it</div>}
-                      </td>
-                      <td className="muted small">Gross requirement</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{zero(r.gross_requirement, uom)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small">Scheduled receipts</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{zero(r.scheduled_receipts, uom)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small">Projected on hand</td>
-                      {rows.map((r) => <td key={r.week_no} className="num">{qty(r.projected_balance, uom)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small">Net requirement</td>
-                      {rows.map((r) => <td key={r.week_no} className={`num ${Number(r.net_requirement) > 0 ? 'bad' : ''}`}>{zero(r.net_requirement, uom)}</td>)}
-                    </tr>
-                    <tr>
-                      <td className="muted small strong">Planned order</td>
-                      {rows.map((r) => (
-                        <td key={r.week_no} className="num">
-                          {Number(r.planned_order_units) > 0 ? (
-                            <>
-                              <strong>{qty(r.planned_order_units)} {r.purchase_uom}</strong>
-                              <div className={`small ${r.order_by_date && r.order_by_date < today ? 'bad strong' : 'muted'}`}>order by {date(r.order_by_date).replace(/, \d{4}$/, '')}</div>
-                            </>
-                          ) : (
-                            <span className="muted">0</span>
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        compIds.map((cid) => {
+          const rows = data.comps.get(cid)!;
+          const item = data.items.get(cid);
+          const uom = item?.uom ?? 'ea';
+          const sup = rows[0].supplier_id ? data.suppliers.get(rows[0].supplier_id) : undefined;
+          const pack = Number(rows[0].stock_per_purchase_unit);
+          const releases = releaseBuckets(rows, (r) => (Number(r.planned_order_units) > 0 ? r.order_by_date : null), weeks, mode);
+          const book: BookRow[] = [
+            { label: 'Gross requirements', cells: rows.map((r) => zero(r.gross_requirement, uom)) },
+            { label: 'Scheduled receipts', hint: 'open purchase orders', cells: rows.map((r) => zero(r.scheduled_receipts, uom)) },
+            { label: 'Projected on hand', start: qty(rows[0].on_hand, uom), cells: rows.map((r) => qty(r.projected_balance, uom)) },
+            { label: 'Net requirements', cells: rows.map((r) => <span className={Number(r.net_requirement) > 0 ? 'bad' : ''}>{zero(r.net_requirement, uom)}</span>) },
+            {
+              label: 'Planned order receipts',
+              cells: rows.map((r) =>
+                Number(r.planned_order_units) > 0 ? (
+                  <><strong>{qty(r.planned_order_units)} {r.purchase_uom}</strong>{pack !== 1 && <div className="muted small">{qty(r.planned_order_qty, uom)}</div>}</>
+                ) : zero(0),
+              ),
+            },
+            {
+              label: 'Planned order releases',
+              strong: true,
+              cells: releases.map((list) =>
+                list.length === 0 ? zero(0) : list.map((r) => (
+                  <div key={r.week_no}>
+                    <strong>{qty(r.planned_order_units)} {r.purchase_uom}</strong>
+                    <div className={`small ${r.order_by_date && r.order_by_date < today ? 'bad strong' : 'muted'}`}>
+                      order by {date(r.order_by_date).replace(/, \d{4}$/, '')}{r.order_by_date && r.order_by_date < today ? ' (late)' : ''}
+                    </div>
+                  </div>
+                )),
+              ),
+            },
+          ];
+          return (
+            <MrpRecord
+              key={cid}
+              title={<Link to={`/inventory/item/${cid}`}>{item?.name}</Link>}
+              facts={[
+                `LT = ${rows[0].lead_days} day${rows[0].lead_days === 1 ? '' : 's'}`,
+                pack === 1 ? 'Q: L4L (lot for lot)' : `Q: whole ${rows[0].purchase_uom} of ${qty(pack, uom)}`,
+                sup?.name ?? 'No supplier',
+              ]}
+              note={rows.every((r) => Number(r.planned_order_units) === 0) ? 'Nothing to order: on hand + open POs cover it' : undefined}
+              periods={weeks.map((w, i) => weekLabel(w, i))}
+              rows={book}
+            />
+          );
+        })
       )}
     </div>
   );
@@ -372,12 +337,79 @@ function zero(v: number | string, uom: 'ea' | 'g' = 'ea') {
   return Number(v) === 0 ? <span className="muted">0</span> : qty(v, uom);
 }
 
-function ParentItemCell({ pid, name, upp, first, covered }: { pid: string; name?: string; upp?: number; first: MrpParentRow; covered: boolean }) {
+interface BookRow {
+  label: string;
+  hint?: string;
+  sub?: boolean;
+  strong?: boolean;
+  /** Value in the "Start" column (only projected on hand has one). */
+  start?: ReactNode;
+  cells: ReactNode[];
+}
+
+/**
+ * Planned order releases: each planned receipt is released in the period that
+ * holds its start-by / order-by date (need date − lead time). Releases that are
+ * already late land in the first period, marked late.
+ */
+function releaseBuckets<T extends { week_no: number }>(rows: T[], releaseDate: (r: T) => string | null, weeks: string[], mode: Mode): T[][] {
+  const out: T[][] = weeks.map(() => []);
+  const days = mode === 'week' ? 7 : 1;
+  const start = weeks[0] ? new Date(`${weeks[0]}T12:00:00`).getTime() : 0;
+  for (const r of rows) {
+    const d = releaseDate(r);
+    if (!d || out.length === 0) continue;
+    const diff = Math.round((new Date(`${d}T12:00:00`).getTime() - start) / 86400000);
+    const i = Math.min(out.length - 1, Math.max(0, Math.floor(diff / days)));
+    out[i].push(r);
+  }
+  return out;
+}
+
+/** One item laid out like the textbook MRP record: Start column, then one column per period. */
+function MrpRecord({ title, facts, note, periods, rows }: { title: ReactNode; facts: string[]; note?: string; periods: string[]; rows: BookRow[] }) {
   return (
-    <>
-      <Link to={`/inventory/item/${pid}`}>{name}</Link>
-      <div className="muted small">On hand {qty(first.on_hand)} · {upp}/plate · lead {first.lead_days} d</div>
-      {covered && <div className="small good">No production needed: stock and open production cover it</div>}
-    </>
+    <div className="mrp-record">
+      <div className="table-wrap">
+        <table className="table mrp-book">
+          <thead>
+            <tr>
+              <th className="mrp-book-item">{title}</th>
+              <th className="num">Start</th>
+              {periods.map((p, i) => (
+                <th key={i} className="num">
+                  {i + 1}
+                  <div className="muted small">{p.replace(/^(This week|Week \d+|Today) · /, '')}</div>
+                </th>
+              ))}
+            </tr>
+            {facts.map((f) => (
+              <tr key={f} className="mrp-book-fact">
+                <td>{f}</td>
+                <td />
+                {periods.map((_, i) => <td key={i} />)}
+              </tr>
+            ))}
+            {note && (
+              <tr className="mrp-book-fact">
+                <td colSpan={periods.length + 2} className="small good">{note}</td>
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className={r.sub ? 'mrp-book-sub' : r.strong ? 'mrp-book-strong' : ''}>
+                <td>
+                  {r.label}
+                  {r.hint && <div className="muted small">{r.hint}</div>}
+                </td>
+                <td className="num">{r.start ?? ''}</td>
+                {r.cells.map((c, i) => <td key={i} className="num">{c}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
