@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShowMath } from '../../app/ShowMath';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
-import { db, rpc, unwrap } from '../../lib/db';
+import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import { dateTime } from '../../lib/format';
 import { useLiveQuery } from '../../lib/useLiveQuery';
 import { addDays, localToday, pctText } from './productionShared';
@@ -65,6 +65,26 @@ async function load() {
   return { printers, jobs, stats: new Map(stats.map((s) => [s.printer_id, s])), spools };
 }
 
+/** Queue order for starting prints: earliest due date first (no date last), then oldest. */
+function queueOrder(jobs: Job[]): Job[] {
+  return jobs
+    .map((j, i) => ({ j, i }))
+    .sort((a, b) => (a.j.due_date ?? '9999-12-31').localeCompare(b.j.due_date ?? '9999-12-31') || a.i - b.i)
+    .map((x) => x.j);
+}
+
+/**
+ * Start a planned print on a chosen printer: put it on that printer first (so the
+ * filament comes off that printer's spools), then issue the components, which
+ * moves the order to "in progress" exactly like "Issue components & start".
+ */
+async function startOn(job: Job, printerId: string) {
+  await rpc('assign_printer', { p_mo_id: job.id, p_printer_id: printerId });
+  await rpc('issue_production_order', { p_mo_id: job.id, p_at: new Date().toISOString() });
+}
+
+const AUTO_KEY = 'pp-printer-autostart';
+
 function remaining(ms: number) {
   if (ms <= 0) return 'done — waiting to be taken off';
   const m = Math.round(ms / 60000);
@@ -79,24 +99,107 @@ export function PrinterBoardPage() {
     return () => window.clearInterval(t);
   }, []);
 
+  const [busy, setBusy] = useState(false);
+  const [messages, setMessages] = useState<{ ok: boolean; text: string }[]>([]);
+  const [auto, setAuto] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_KEY) === 'on';
+    } catch {
+      return false;
+    }
+  });
+  // Prints that could not start (usually missing parts or filament). Auto-start skips
+  // them so it does not retry every refresh; a manual click always tries again.
+  const failed = useRef(new Set<string>());
+
+  const activePrinters = (data?.printers ?? []).filter((p) => p.is_active);
+  const runningJobs = (data?.jobs ?? []).filter((j) => j.status === 'in_progress');
+  const queuedJobs = queueOrder((data?.jobs ?? []).filter((j) => j.status === 'planned'));
+  const idlePrinters = activePrinters.filter((p) => !runningJobs.some((j) => j.printer_id === p.id));
+
+  /** Fill the given printers with the next prints in the queue. */
+  async function fill(printers: Printer[], jobs: Job[], skipFailed: boolean) {
+    if (busy || printers.length === 0 || jobs.length === 0) return;
+    setBusy(true);
+    const out: { ok: boolean; text: string }[] = [];
+    const left = jobs.filter((j) => !(skipFailed && failed.current.has(j.id)));
+    for (const p of printers) {
+      while (left.length > 0) {
+        const j = left.shift()!;
+        try {
+          await startOn(j, p.id);
+          failed.current.delete(j.id);
+          out.push({ ok: true, text: `${j.mo_no} (${j.item?.name ?? 'print'}) started on ${p.name}.` });
+          break;
+        } catch (e) {
+          failed.current.add(j.id);
+          out.push({ ok: false, text: `${j.mo_no} could not start: ${errorMessage(e)}` });
+        }
+      }
+    }
+    setMessages(out);
+    setBusy(false);
+  }
+
+  // Auto-start: while this page is open, a free printer takes the next print.
+  const autoKey = `${idlePrinters.map((p) => p.id).join(',')}|${queuedJobs.map((j) => j.id).join(',')}`;
+  useEffect(() => {
+    if (!auto || busy || idlePrinters.length === 0) return;
+    if (queuedJobs.every((j) => failed.current.has(j.id))) return;
+    void fill(idlePrinters, queuedJobs, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, autoKey]);
+
+  function toggleAuto(on: boolean) {
+    setAuto(on);
+    try {
+      localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
+    } catch {
+      /* storage blocked: the switch still works until the page is closed */
+    }
+  }
+
   return (
     <div>
       <PageHeader
         title="Printer board"
         subtitle="Each print is put on the least busy printer when its components are issued (you can move it on the production order). Progress and finish times use the item's print time and the number of plates."
-        actions={<Link className="btn" to="/production">Production orders</Link>}
+        actions={
+          <>
+            <button
+              className="btn primary"
+              disabled={busy || idlePrinters.length === 0 || queuedJobs.length === 0}
+              title={idlePrinters.length === 0 ? 'Every printer is busy' : queuedJobs.length === 0 ? 'Nothing is waiting' : 'Start the next waiting print on every free printer'}
+              onClick={() => fill(idlePrinters, queuedJobs, false)}
+            >
+              {busy ? 'Starting…' : `Start prints on free printers (${Math.min(idlePrinters.length, queuedJobs.length)})`}
+            </button>
+            <Link className="btn" to="/production">Production orders</Link>
+          </>
+        }
       />
+      <label className="check autostart">
+        <input type="checkbox" checked={auto} onChange={(e) => toggleAuto(e.target.checked)} />
+        Auto-start: while this page is open, a free printer starts the next waiting print (earliest due date first)
+      </label>
+      {messages.length > 0 && (
+        <div className="notice-stack">
+          {messages.map((m, i) => (
+            <div key={i} className={`notice ${m.ok ? 'ok' : 'warn'}`}>{m.text}</div>
+          ))}
+        </div>
+      )}
       {loading && <Loading what="printers" />}
       {error && <ErrorNotice message={error} />}
       {data && (() => {
         const running = data.jobs.filter((j) => j.status === 'in_progress');
         const queued = data.jobs.filter((j) => j.status === 'planned');
         const queueHours = queued.reduce((s, j) => s + (j.plates * Number(j.item?.print_minutes ?? 60)) / 60, 0);
-        const busy = data.printers.filter((p) => running.some((j) => j.printer_id === p.id)).length;
+        const busyCount = data.printers.filter((p) => running.some((j) => j.printer_id === p.id)).length;
         return (
           <>
             <div className="stats">
-              <Stat label="Printers busy" value={`${busy} of ${data.printers.filter((p) => p.is_active).length}`} />
+              <Stat label="Printers busy" value={`${busyCount} of ${data.printers.filter((p) => p.is_active).length}`} />
               <Stat label="Prints running" value={running.length} />
               <Stat label="Waiting for a printer" value={queued.length} hint={`${queueHours.toFixed(1)} print hours planned`} />
             </div>
@@ -112,6 +215,16 @@ export function PrinterBoardPage() {
                     </div>
                     <div className="muted small">{p.model}</div>
                     {jobs.length === 0 && <p className="muted">No print running.</p>}
+                    {jobs.length === 0 && p.is_active && (
+                      <button
+                        className="btn"
+                        disabled={busy || queuedJobs.length === 0}
+                        title={queuedJobs.length === 0 ? 'Nothing is waiting' : `Start ${queuedJobs[0].mo_no} on ${p.name}`}
+                        onClick={() => fill([p], queuedJobs, false)}
+                      >
+                        {queuedJobs.length === 0 ? 'Nothing waiting' : `Start next print (${queuedJobs[0].mo_no})`}
+                      </button>
+                    )}
                     {jobs.map((j) => {
                       const start = j.started_at ? new Date(j.started_at).getTime() : now;
                       const end = j.finish ? new Date(j.finish).getTime() : now;
@@ -165,16 +278,26 @@ export function PrinterBoardPage() {
               <div className="table-wrap">
                 <table className="table">
                   <thead>
-                    <tr><th>Order</th><th>Item</th><th className="num">Plates</th><th className="num">Print hours</th><th>Due</th></tr>
+                    <tr><th>Order</th><th>Item</th><th className="num">Plates</th><th className="num">Print hours</th><th>Due</th><th /></tr>
                   </thead>
                   <tbody>
-                    {queued.map((j) => (
+                    {queueOrder(queued).map((j) => (
                       <tr key={j.id}>
                         <td><Link to={`/production/${j.id}`}>{j.mo_no}</Link>{j.so_id && <span className="badge">for an order</span>}</td>
                         <td>{j.item?.name}</td>
                         <td className="num">{j.plates}</td>
                         <td className="num">{((j.plates * Number(j.item?.print_minutes ?? 60)) / 60).toFixed(1)}</td>
                         <td>{j.due_date ?? '—'}</td>
+                        <td className="num">
+                          <button
+                            className="btn small"
+                            disabled={busy || idlePrinters.length === 0}
+                            title={idlePrinters.length === 0 ? 'Every printer is busy' : `Start on ${idlePrinters[0].name}`}
+                            onClick={() => fill([idlePrinters[0]], [j], false)}
+                          >
+                            {idlePrinters.length === 0 ? 'All busy' : `Start on ${idlePrinters[0].name}`}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

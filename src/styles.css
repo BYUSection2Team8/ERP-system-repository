@@ -491,6 +491,10 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .printer-card { display: flex; flex-direction: column; gap: 0.4rem; border-top: 4px solid var(--border); }
 .printer-card.busy { border-top-color: var(--teal); }
 .printer-head { display: flex; justify-content: space-between; align-items: center; }
+.printer-card .btn { align-self: flex-start; }
+.btn.small { padding: 0.25rem 0.6rem; font-size: 0.82rem; }
+.check.autostart { margin: 0 0 0.75rem; padding-top: 0; }
+.notice-stack { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1rem; }
 .printer-job { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.4rem 0; border-top: 1px dashed var(--border); }
 .printer-stats { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
 .space-card { display: flex; flex-direction: column; gap: 0.6rem; max-width: 760px; }
