@@ -28,6 +28,17 @@ export function LabelsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, params]);
 
+  // "Print all barcodes": fill the sheet first, then open the print dialog once it has rendered.
+  const [printPending, setPrintPending] = useState(false);
+  useEffect(() => {
+    if (!printPending) return;
+    const t = window.setTimeout(() => {
+      setPrintPending(false);
+      window.print();
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [printPending]);
+
   if (loading) return <Loading />;
   if (error) return <ErrorNotice message={error} />;
   if (!data) return null;
@@ -43,9 +54,21 @@ export function LabelsPage() {
         title="Barcode labels"
         subtitle="Code 128 labels for Avery 5160 sheets (30 per page). Print at 100% / actual size."
         actions={
-          <button className="btn primary" disabled={labels.length === 0} onClick={() => window.print()}>
-            Print {labels.length} label{labels.length === 1 ? '' : 's'}
-          </button>
+          <>
+            <button
+              className="btn"
+              title="One label for every item in the list below (change the category to narrow it)"
+              onClick={() => {
+                setCounts(Object.fromEntries(shown.map((i) => [i.id, 1])));
+                setPrintPending(true);
+              }}
+            >
+              Print all barcodes ({shown.length})
+            </button>
+            <button className="btn primary" disabled={labels.length === 0} onClick={() => window.print()}>
+              Print {labels.length} label{labels.length === 1 ? '' : 's'}
+            </button>
+          </>
         }
       />
 
@@ -95,7 +118,7 @@ export function LabelsPage() {
               <span className="label-name">{i.name}</span>
               {i.price !== null && <span className="label-price">{money(i.price)}</span>}
             </div>
-            <Barcode value={i.barcode} height={34} moduleWidth={1.2} />
+            <Barcode value={i.barcode} height={28} moduleWidth={1.2} />
           </div>
         ))}
       </div>

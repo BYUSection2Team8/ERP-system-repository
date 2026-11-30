@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat, shortLocation } from '../../app/ui';
-import { db, unwrap } from '../../lib/db';
+import { db, errorMessage, rpc, unwrap } from '../../lib/db';
 import { date, money } from '../../lib/format';
 import type { Location, SalesOrder, SoStatus } from '../../lib/types';
 import { useLiveQuery } from '../../lib/useLiveQuery';
@@ -70,6 +70,23 @@ export function SalesOrdersPage() {
   /** Click a date header: sort by it; click again to flip the direction. */
   const sortBy = (key: SortKey) => setSort((s) => (s.key === key ? { key, asc: !s.asc } : { key, asc: key === "need_date" }));
   const arrow = (key: SortKey) => (sort.key === key ? (sort.asc ? " ▲" : " ▼") : "");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  /** Fulfill straight from the list (same database call as the order page). */
+  async function fulfill(o: SalesOrder) {
+    if (!window.confirm(`Fulfill ${o.order_no}? This takes the stock and posts the sale.`)) return;
+    setBusyId(o.id);
+    setResult(null);
+    try {
+      await rpc('fulfill_sales_order', { p_so_id: o.id });
+      setResult({ ok: true, text: `${o.order_no} fulfilled: stock taken and the sale posted.` });
+    } catch (e) {
+      setResult({ ok: false, text: `${o.order_no} could not be fulfilled: ${errorMessage(e)}` });
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -129,6 +146,7 @@ export function SalesOrdersPage() {
             </select>
           </div>
 
+          {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
           {rows.length === 0 ? (
             <div className="card muted">No orders here.</div>
           ) : (
@@ -144,6 +162,7 @@ export function SalesOrdersPage() {
                     <th className="sortable" onClick={() => sortBy("need_date")} title="Sort by need-by date">Need by{arrow("need_date")}</th>
                     <th>Status</th>
                     <th className="num">Total</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -159,6 +178,13 @@ export function SalesOrdersPage() {
                         <td>{o.status === 'placed' ? date(o.need_date) : '—'}</td>
                         <td><StatusBadge status={o.status} backordered={data.backordered.has(o.id)} /></td>
                         <td className="num">{money(o.total)}</td>
+                        <td className="num" onClick={(e) => e.stopPropagation()}>
+                          {o.status === 'placed' && (
+                            <button className="btn small primary" disabled={busyId !== null} onClick={() => fulfill(o)}>
+                              {busyId === o.id ? 'Fulfilling…' : o.fulfillment_method === 'ship' ? 'Fulfill (ship)' : 'Fulfill'}
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
