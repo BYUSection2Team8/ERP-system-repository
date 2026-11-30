@@ -3,9 +3,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 // Values are injected at build time from GitHub secrets (or a local .env).
 // Only the public anon keys belong here; database rules (RLS) protect the data.
 //
-// Two Supabase projects: database 1 = Practice (rehearse freely), database 2 =
-// Demo (kept clean for the presentation). Each device picks one on the sign-in
-// page; the choice is remembered in this browser. A link can force one with
+// Two Supabase projects: database 1 = Practice (retired 2026-11-30, see `retired`
+// below), database 2 = Demo (the one in use). While both are active, each device
+// picks one on the sign-in page; the choice is remembered in this browser. A link can force one with
 // ?db=practice or ?db=demo (tracking links carry it, so a QR code scanned on a
 // phone opens the order in the right database).
 
@@ -39,7 +39,15 @@ const configs: Record<DbChoice, { url?: string; key?: string; label: string; sho
 };
 
 const STORAGE_KEY = 'pp-database';
-const configured = (c: DbChoice) => Boolean(configs[c].url && configs[c].key);
+
+// Database 1 (Practice) was retired on 2026-11-30: the team uses database 2 (Demo)
+// only, so the switch is hidden and old "practice" choices or ?db=practice links
+// open Demo. Practice is still used as a fallback if the Demo secrets are missing,
+// so the site never ends up with no database. Remove 'practice' here to bring it back.
+const retired: DbChoice[] = ['practice'];
+const hasSecrets = (c: DbChoice) => Boolean(configs[c].url && configs[c].key);
+const demoReady = hasSecrets('demo');
+const configured = (c: DbChoice) => hasSecrets(c) && !(demoReady && retired.includes(c));
 
 /** ?db=… in the page URL or inside the hash route (#/track/abc?db=demo). */
 function urlChoice(): DbChoice | null {
@@ -60,9 +68,9 @@ function storedChoice(): DbChoice | null {
 }
 
 function pickChoice(): DbChoice {
-  const wanted = urlChoice() ?? storedChoice() ?? 'practice';
+  const wanted = urlChoice() ?? storedChoice() ?? 'demo';
   if (configured(wanted)) return wanted;
-  return configured('practice') ? 'practice' : configured('demo') ? 'demo' : wanted;
+  return configured('demo') ? 'demo' : configured('practice') ? 'practice' : wanted;
 }
 
 export const dbChoice: DbChoice = pickChoice();
