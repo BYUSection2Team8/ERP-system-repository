@@ -5,6 +5,7 @@ import { errorMessage, rpc } from '../../lib/db';
 import { money, qty, unitCost } from '../../lib/format';
 import type { Item } from '../../lib/types';
 import { useInventoryData } from '../inventory/useInventoryData';
+import { LeadTimePanel } from '../inventory/availableDates';
 import { addDays, localToday, useProductionRefData } from './productionShared';
 
 export function NewProductionOrderPage() {
@@ -209,6 +210,13 @@ export function NewProductionOrderPage() {
                   Not enough {short.map((b) => data.itemsById.get(b.component_item_id)?.name).join(', ')} to issue yet. You can still plan the order;
                   MRP counts its components as requirements. <Link to="/mrp">Open MRP</Link>
                 </div>
+              )}
+              {valid && item && (
+                <LeadTimePanel
+                  title="When will it be done?"
+                  makeAll
+                  lines={[{ itemId: item.id, name: item.name, qty: started }]}
+                />
               )}
             </div>
           )}

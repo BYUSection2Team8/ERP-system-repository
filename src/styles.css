@@ -544,6 +544,11 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
 .toolbar.mrp-filters { align-items: center; }
 
+/* "When can we have it?" lead-time panel (034) */
+.card.lead-time { margin-top: 0.75rem; }
+.lead-time-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; }
+.lead-time ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+
 /* POS tiles: the whole tile is clickable; bigger color buttons */
 .pos-tile { cursor: pointer; user-select: none; }
 .pos-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }

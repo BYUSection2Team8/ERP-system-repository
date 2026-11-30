@@ -6,6 +6,7 @@ import { errorMessage, rpc } from '../../lib/db';
 import type { FulfillmentMethod, Item, PaymentMethod } from '../../lib/types';
 import { ScanItemInput } from '../barcodes/ScanItemInput';
 import { useInventoryData } from '../inventory/useInventoryData';
+import { LeadTimePanel } from '../inventory/availableDates';
 import {
   addToCart,
   CartTable,
@@ -180,6 +181,7 @@ export function NewSalesOrderPage() {
             available={available}
             shortLabel="Short here: this line will be backordered."
           />
+          <LeadTimePanel lines={lines.map((l) => ({ itemId: l.item.id, name: l.item.name, qty: Number(l.qty) || 0 }))} />
           {problems.length > 0 && <div className="notice warn">{problems.map((p) => <div key={p}>{p}</div>)}</div>}
           <div className="form-row">
             <label className="grow">

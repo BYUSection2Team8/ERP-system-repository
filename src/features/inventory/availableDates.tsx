@@ -83,3 +83,123 @@ export async function loadCustomerDates(itemIds: string[]): Promise<Map<string, 
     return new Map();
   }
 }
+
+/** lead_time_for_qty (034): when an order quantity can be ready, part by part. */
+export interface LeadTimePart {
+  name: string;
+  uom: 'ea' | 'g';
+  need: number;
+  have: number;
+  short: number;
+  date: string;
+  info: DateInfo | null;
+}
+export interface LeadTime {
+  date: string;
+  kind: 'in_stock' | 'make' | 'on_order' | 'supplier_lead' | 'printing';
+  qty?: number;
+  on_hand?: number;
+  make_units?: number;
+  plates?: number;
+  printers?: number;
+  print_days?: number;
+  wait_days?: number;
+  parts?: LeadTimePart[];
+  po_no?: string;
+  lead_days?: number;
+  supplier?: string | null;
+}
+
+/**
+ * Staff: total lead time for each (item, quantity), live. makeAll = true for a
+ * production order (make every unit); false for a sales order (finished stock first).
+ * Empty on a database without 034.
+ */
+export function useLeadTimes(lines: { itemId: string; qty: number }[], makeAll: boolean) {
+  const clean = lines.filter((l) => l.itemId && l.qty > 0);
+  const key = clean.map((l) => `${l.itemId}:${l.qty}`).join(',');
+  const { data, error } = useLiveQuery(
+    async () => {
+      const out = new Map<string, LeadTime>();
+      await Promise.all(
+        clean.map(async (l) => {
+          const r = await db().rpc('lead_time_for_qty', { p_item: l.itemId, p_qty: l.qty, p_make_all: makeAll });
+          if (!r.error && r.data) out.set(`${l.itemId}:${l.qty}`, r.data as LeadTime);
+        }),
+      );
+      return out;
+    },
+    ['inventory_txn', 'purchase_orders', 'production_orders', 'items'],
+    [key, makeAll],
+  );
+  return { times: data ?? new Map<string, LeadTime>(), error };
+}
+
+function partLine(p: LeadTimePart): string {
+  const fmt = (n: number) => (p.uom === 'g' ? `${Math.round(n).toLocaleString()} g` : Math.round(n * 100) / 100);
+  const when =
+    p.info?.kind === 'on_order'
+      ? `on ${p.info.po_no}, expected ${date(p.date)}`
+      : p.info?.kind === 'supplier_lead'
+        ? `not on order: ${p.info.supplier ?? 'supplier'} lead time ${days(p.info.lead_days)} (order today → ${date(p.date)})`
+        : `ready about ${date(p.date)}`;
+  return `${p.name}: need ${fmt(p.need)}, have ${fmt(p.have)} — ${when}`;
+}
+
+/** "When can we have it?" panel for new sales and production orders (staff). */
+export function LeadTimePanel({
+  lines,
+  makeAll = false,
+  title = 'When can we have it?',
+}: {
+  lines: { itemId: string; name: string; qty: number }[];
+  makeAll?: boolean;
+  title?: string;
+}) {
+  const { times } = useLeadTimes(lines.map((l) => ({ itemId: l.itemId, qty: l.qty })), makeAll);
+  const shown = lines.filter((l) => l.itemId && l.qty > 0);
+  if (shown.length === 0) return null;
+  const latest = [...times.values()].map((t) => t.date).sort().pop();
+  return (
+    <div className="card lead-time">
+      <div className="lead-time-head">
+        <strong>{title}</strong>
+        {latest && shown.length > 1 && <span className="muted small">Whole order: {date(latest)}</span>}
+      </div>
+      <ul>
+        {shown.map((l) => {
+          const t = times.get(`${l.itemId}:${l.qty}`);
+          return (
+            <li key={`${l.itemId}:${l.qty}`}>
+              <div>
+                <strong>{l.name}</strong> × {l.qty}:{' '}
+                {!t ? (
+                  <span className="muted">working it out…</span>
+                ) : t.kind === 'in_stock' ? (
+                  <span className="good">in stock now</span>
+                ) : (
+                  <strong>{date(t.date)}</strong>
+                )}
+              </div>
+              {t && t.kind === 'make' && (
+                <div className="muted small">
+                  {(t.parts ?? []).length === 0 ? 'Parts on hand' : `Waiting on parts ${days(t.wait_days)}`} + printing {days(t.print_days)}
+                  {' '}({t.plates} plate{t.plates === 1 ? '' : 's'} on {t.printers} printer{t.printers === 1 ? '' : 's'}
+                  {!makeAll && Number(t.on_hand) > 0 ? `; ${t.on_hand} already in stock` : ''})
+                  {(t.parts ?? []).map((p) => (
+                    <div key={p.name} className="bad">{partLine(p)}</div>
+                  ))}
+                </div>
+              )}
+              {t && (t.kind === 'on_order' || t.kind === 'supplier_lead') && (
+                <div className="muted small">
+                  {t.kind === 'on_order' ? `On ${t.po_no}` : `Not on order: ${t.supplier ?? 'supplier'} lead time ${days(t.lead_days)}`}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
