@@ -97,6 +97,7 @@ export function SalesOrderDetailPage() {
                 .join('; ')}
               . It is needed {order.need_date ? `by ${date(order.need_date)}` : 'later'}, so it is not a backorder yet: MRP plans the production or purchase,
               and it counts as backordered only if it is still short when it comes due.
+              <PlanLinks lines={short} />
             </div>
           ) : short.length > 0 ? (
             <div className="notice warn">
@@ -105,6 +106,7 @@ export function SalesOrderDetailPage() {
                 .map((l) => `${l.item.name} (needs ${qty(Number(l.qty) - Number(l.qty_fulfilled), l.item.uom)}, has ${qty(data.stock.get(l.item_id)?.on_hand ?? 0, l.item.uom)}${lineNote(l)})`)
                 .join('; ')}
               . Fulfill when stock arrives, or <Link to="/inventory/transfer">transfer stock</Link> here.
+              <PlanLinks lines={short} />
             </div>
           ) : promised.length > 0 ? (
             <div className="notice warn">

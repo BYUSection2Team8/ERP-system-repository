@@ -565,3 +565,4 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .fix-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.88rem; }
 .fix-links .fix-label { font-weight: 600; }
 .fix-links a { font-weight: 500; }
+.plan-item { display: inline-flex; gap: 0.5rem; }

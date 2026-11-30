@@ -76,7 +76,7 @@ export function CustomerHome() {
             <Route path="/" element={<Shop families={catalog.data.families} locations={locations} loc={loc} setLocationId={setLocationId} add={add} cartQty={(id) => lines.find((l) => l.item_id === id)?.qty ?? 0} />} />
             <Route
               path="/cart"
-              element={<Cart lines={lines} setLines={setLines} variants={catalog.data.variants} locations={locations} loc={loc} setLocationId={setLocationId} canOrder={!!customer} />}
+              element={<Cart lines={lines} setLines={setLines} variants={catalog.data.variants} locations={locations} loc={loc} setLocationId={setLocationId} canOrder={!!customer} customerState={customer?.state ?? ''} />}
             />
             <Route path="/quote" element={<PortalQuote locations={locations} loc={loc} setLocationId={setLocationId} canOrder={!!customer} />} />
             <Route path="/orders" element={<MyOrders />} />
@@ -232,6 +232,7 @@ function Cart({
   loc,
   setLocationId,
   canOrder,
+  customerState,
 }: {
   lines: PortalCartLine[];
   setLines: (f: (ls: PortalCartLine[]) => PortalCartLine[]) => void;
@@ -240,8 +241,12 @@ function Cart({
   loc: PickupLocation | null;
   setLocationId: (id: string) => void;
   canOrder: boolean;
+  customerState: string;
 }) {
   const navigate = useNavigate();
+  // Pickup (default) or shipped from the Fulfillment center (035).
+  const [method, setMethod] = useState<'pickup' | 'ship'>('pickup');
+  const [shipState, setShipState] = useState(customerState);
   const [needDate, setNeedDate] = useState('');
   const [promoInput, setPromoInput] = useState('');
   const [promoCode, setPromoCode] = useState('');
@@ -252,7 +257,7 @@ function Cart({
   const valid = lines.filter((l) => variants.has(l.item_id));
   const payload =
     canOrder && loc && valid.length > 0
-      ? { location_id: loc.id, lines: valid.map((l) => ({ item_id: l.item_id, qty: l.qty })), need_date: needDate || null, notes: notes || null, promo_code: promoCode || null }
+      ? { fulfillment_method: method, ship_state: method === 'ship' ? shipState.trim().toUpperCase() : null, location_id: loc.id, lines: valid.map((l) => ({ item_id: l.item_id, qty: l.qty })), need_date: needDate || null, notes: notes || null, promo_code: promoCode || null }
       : null;
   const { quote, error, pricing } = usePortalQuote(payload);
 
@@ -289,7 +294,31 @@ function Cart({
       <h1>Your cart</h1>
       <div className="pos-grid">
         <div className="form">
-          <LocationPicker locations={locations} loc={loc} setLocationId={setLocationId} />
+          <fieldset className="discount">
+            <legend>How do you want it?</legend>
+            <div className="choice-row">
+              <label className="check">
+                <input type="radio" name="delivery" checked={method === 'pickup'} onChange={() => setMethod('pickup')} /> Pick it up
+              </label>
+              <label className="check">
+                <input type="radio" name="delivery" checked={method === 'ship'} onChange={() => setMethod('ship')} /> Ship it to me
+              </label>
+            </div>
+            {method === 'ship' && (
+              <label>
+                Ship-to state (for sales tax and postage)
+                <input
+                  className="state-input"
+                  maxLength={2}
+                  value={shipState}
+                  onChange={(e) => setShipState(e.target.value.toUpperCase())}
+                  placeholder="UT"
+                  aria-label="Ship-to state"
+                />
+              </label>
+            )}
+          </fieldset>
+          {method === 'pickup' && <LocationPicker locations={locations} loc={loc} setLocationId={setLocationId} />}
           <div className="table-wrap">
             <table className="table cart">
               <thead>
@@ -388,25 +417,31 @@ function Cart({
           {promoCode && error && /promo code/i.test(error) && <div className="small bad">{error} Remove it to place the order.</div>}
         </div>
         <div className="card pos-pay action-card">
-          <h2 style={{ marginTop: 0 }}>Pickup order</h2>
+          <h2 style={{ marginTop: 0 }}>{method === 'ship' ? 'Shipped order' : 'Pickup order'}</h2>
           {error && <div className="notice error">{error}</div>}
           {!quote && !error && <p className="muted">{pricing ? 'Pricing…' : canOrder ? '' : 'Ordering needs a linked customer account.'}</p>}
           {quote && (
             <div className={pricing ? 'repricing' : ''}>
               <TotalsTable t={quote} />
               <p className="muted small">
-                Pay {quote.payment_method === 'account' ? 'on your account (invoice terms)' : 'at the counter when you pick up'}.
+                Pay {quote.payment_method === 'account' ? 'on your account (invoice terms)' : method === 'ship' ? 'by card when we confirm your order' : 'at the counter when you pick up'}.
                 {quote.discount_type === 'business' && ' Your business bulk discount is applied.'}
               </p>
             </div>
           )}
           <p className="small">
-            Pick up at <strong>{loc?.name}</strong>
-            {latest ? <>, ready about <strong>{date(latest)}</strong> (we will have everything then).</> : ', ready now: everything is on the shelf.'}
+            {method === 'ship' ? (
+              <>Ships to <strong>{shipState || 'your state'}</strong> from our fulfillment center{latest ? <>, about <strong>{date(latest)}</strong> once everything is made</> : ''}. Shipping is added above.</>
+            ) : (
+              <>
+                Pick up at <strong>{loc?.name}</strong>
+                {latest ? <>, ready about <strong>{date(latest)}</strong> (we will have everything then).</> : ', ready now: everything is on the shelf.'}
+              </>
+            )}
           </p>
           {placeError && <div className="notice error">{placeError}</div>}
           <button className="btn primary big" disabled={!quote || pricing || busy || !!error} onClick={place}>
-            {busy ? 'Placing…' : `Place pickup order${quote ? ` · ${money(quote.total)}` : ''}`}
+            {busy ? 'Placing…' : `Place ${method === 'ship' ? 'shipped' : 'pickup'} order${quote ? ` · ${money(quote.total)}` : ''}`}
           </button>
         </div>
       </div>
@@ -415,9 +450,10 @@ function Cart({
 }
 
 // ---------------------------------------------------------------------------
-function customerStatus(status: string, backordered: boolean, latest: string | null, where: string): string {
+function customerStatus(status: string, backordered: boolean, latest: string | null, where: string, method = 'pickup'): string {
+  if (status === 'placed' && method === 'ship') return backordered ? `Being made / restocked: ships about ${date(latest)}.` : 'In stock: we are packing it to ship.';
   if (status === 'placed') return backordered ? `Being made / restocked: ready for pickup about ${date(latest)} at ${where}.` : `Ready for pickup at ${where}. We are holding it for you.`;
-  if (status === 'fulfilled') return 'Picked up.';
+  if (status === 'fulfilled') return method === 'ship' ? 'Shipped.' : 'Picked up.';
   if (status === 'closed') return 'Complete. Thank you!';
   return 'Cancelled.';
 }
@@ -480,7 +516,7 @@ function MyOrders() {
                 )}
                 </div>
               </div>
-              <p className="small" style={{ margin: '0 0 0.5rem' }}>{customerStatus(o.status, bo.length > 0, latest, where)}</p>
+              <p className="small" style={{ margin: '0 0 0.5rem' }}>{customerStatus(o.status, bo.length > 0, latest, where, o.fulfillment_method)}</p>
               <div className="detail-grid">
                 <table className="table">
                   <tbody>
