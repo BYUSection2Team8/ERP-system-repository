@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
@@ -236,7 +237,7 @@ export function ProductionOrderDetailPage() {
 
       {mo.status === 'in_progress' && <ReportFailure mo={mo} reasons={ref.data?.scrapReasons ?? []} />}
 
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
 
       <div className="detail-grid">
         <div>
@@ -457,7 +458,7 @@ function ReportFailure({ mo, reasons }: { mo: ProductionOrder; reasons: ReasonCo
           <input type="number" min={1} max={started} step={1} value={failed} onChange={(e) => setFailed(e.target.value)} />
         </label>
       </div>
-      {err && <div className="notice error">{err}</div>}
+      {err && <div className="notice error">{err}<FixLinks text={err} /></div>}
       <div className="page-actions">
         <button className="btn danger" disabled={!ok || busy}>{busy ? 'Recording…' : 'Scrap & reprint'}</button>
         <button type="button" className="btn link" onClick={() => setOpen(false)}>Never mind</button>

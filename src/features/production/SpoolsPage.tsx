@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
@@ -156,7 +157,7 @@ export function SpoolsPage() {
             </div>
           </>
         )}
-        {msg && <div className={`notice ${msg.ok ? 'ok' : 'error'}`}>{msg.text}</div>}
+        {msg && <div className={`notice ${msg.ok ? 'ok' : 'error'}`}>{msg.text}<FixLinks text={msg.text} /></div>}
       </div>
       {camera && <CameraScanner onScan={(t) => { setCode(t); setCamera(false); }} onClose={() => setCamera(false)} />}
 

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -169,7 +170,7 @@ export function AdjustPage() {
         </label>
 
         {problem && <div className="notice warn">{problem}</div>}
-        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.text} {result.ok && item && <Link to={`/inventory/item/${item.id}`}>View item</Link>}</div>}
+        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.text}<FixLinks text={result.text} /> {result.ok && item && <Link to={`/inventory/item/${item.id}`}>View item</Link>}</div>}
 
         <div>
           <button className="btn primary" disabled={busy || !item || delta === null || !!problem || needsNote || (mode === 'adjust' && delta === 0)}>

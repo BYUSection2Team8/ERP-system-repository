@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader, Stat, shortLocation } from '../../app/ui';
 import { db, errorMessage, rpc, unwrap } from '../../lib/db';
@@ -146,7 +147,7 @@ export function SalesOrdersPage() {
             </select>
           </div>
 
-          {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}</div>}
+          {result && <div className={`notice ${result.ok ? 'ok' : 'error'} spaced`}>{result.text}<FixLinks text={result.text} /></div>}
           {rows.length === 0 ? (
             <div className="card muted">No orders here.</div>
           ) : (

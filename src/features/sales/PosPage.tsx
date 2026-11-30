@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { FixLinks } from '../../app/ErrorFix';
 import { Link } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
@@ -191,7 +192,7 @@ export function PosPage() {
               <Link to="/inventory/transfer">Transfer stock</Link> or <Link to="/sales/new">create a sales order</Link> (it will be backordered).
             </div>
           )}
-          {saleError && <div className="notice error">{saleError}</div>}
+          {saleError && <div className="notice error">{saleError}<FixLinks text={saleError} /></div>}
           <button
             className="btn primary big"
             disabled={busy || !quote || pricing || shortages.length > 0 || (change !== null && change < 0)}
@@ -210,6 +211,9 @@ export function PosPage() {
 
 /** Photo tiles, one per product family; each color chip adds that variant to the cart. */
 function ProductGrid({ items, available, onPick }: { items: Item[]; available: (itemId: string) => number; onPick: (item: Item) => void }) {
+  // Tile clicked that has several colors: highlight its color buttons.
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const families = new Map<string, Item[]>();
   for (const i of items) {
     // One-off custom-quote prints stay search-only so they don't crowd the tiles.
@@ -218,31 +222,61 @@ function ProductGrid({ items, available, onPick }: { items: Item[]; available: (
     families.set(key, [...(families.get(key) ?? []), i]);
   }
   if (families.size === 0) return null;
+
+  function add(family: string, v: Item) {
+    onPick(v);
+    setChoosing(null);
+    setAdded(`${family}|${v.id}`);
+    window.setTimeout(() => setAdded((a) => (a === `${family}|${v.id}` ? null : a)), 900);
+  }
+
   return (
     <div className="pos-products" aria-label="Products">
-      {[...families.entries()].map(([family, variants]) => (
-        <div key={family} className="pos-tile">
-          <ProductPhoto item={variants[0]} size={96} className="pos-tile-photo" />
-          <div className="pos-tile-name">{family}</div>
-          <div className="muted small">{money(variants[0].price)}</div>
-          <div className="pos-chips">
-            {variants.map((v) => {
-              const left = available(v.id);
-              return (
-                <button
-                  key={v.id}
-                  type="button"
-                  className={`chip ${left <= 0 ? 'out' : ''}`}
-                  title={`${v.name}: ${left} available here`}
-                  onClick={() => onPick(v)}
-                >
-                  {v.color ?? 'Add'}
-                </button>
-              );
-            })}
+      {[...families.entries()].map(([family, variants]) => {
+        const single = variants.length === 1;
+        const isChoosing = choosing === family;
+        return (
+          <div
+            key={family}
+            className={`pos-tile ${isChoosing ? 'choosing' : ''} ${added?.startsWith(`${family}|`) ? 'added' : ''}`}
+            role="button"
+            tabIndex={0}
+            title={single ? `Add ${variants[0].name}` : `Pick a color of ${family}`}
+            onClick={() => (single ? add(family, variants[0]) : setChoosing(isChoosing ? null : family))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (single) add(family, variants[0]);
+                else setChoosing(family);
+              }
+            }}
+          >
+            <ProductPhoto item={variants[0]} size={96} className="pos-tile-photo" />
+            <div className="pos-tile-name">{family}</div>
+            <div className="muted small">{money(variants[0].price)}</div>
+            {isChoosing && <div className="small strong pos-pick">Pick a color:</div>}
+            <div className="pos-chips">
+              {variants.map((v) => {
+                const left = available(v.id);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`chip ${left <= 0 ? 'out' : ''} ${added === `${family}|${v.id}` ? 'just-added' : ''}`}
+                    title={`${v.name}: ${left} available here`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      add(family, v);
+                    }}
+                  >
+                    {added === `${family}|${v.id}` ? 'Added ✓' : v.color ?? 'Add'}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

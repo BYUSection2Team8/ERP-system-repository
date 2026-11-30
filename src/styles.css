@@ -548,3 +548,20 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .card.lead-time { margin-top: 0.75rem; }
 .lead-time-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; }
 .lead-time ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* POS tiles: the whole tile is clickable; bigger color buttons */
+.pos-tile { cursor: pointer; user-select: none; }
+.pos-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.pos-tile.choosing { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(46, 196, 182, 0.35); }
+.pos-tile.added { border-color: #17714f; }
+.pos-tile .chip { font-size: 0.82rem; padding: 0.3rem 0.65rem; }
+.pos-tile.choosing .chip { background: var(--teal); border-color: var(--teal); color: var(--navy); font-weight: 600; }
+.pos-tile .chip.just-added { background: #dcf5ef; border-color: #17714f; color: #17714f; }
+.pos-pick { color: var(--navy-2); }
+.start-on { display: inline-flex; gap: 0.35rem; align-items: center; }
+.start-on select { padding: 0.25rem 0.4rem; font-size: 0.82rem; }
+
+/* "Fix it" links under error messages */
+.fix-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-top: 0.4rem; font-size: 0.88rem; }
+.fix-links .fix-label { font-weight: 600; }
+.fix-links a { font-weight: 500; }
