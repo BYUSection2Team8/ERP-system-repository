@@ -27,8 +27,8 @@ begin
    where i.product_family = 'Temple LED Tealight' and i.is_active order by i.sku limit 1;
   assert tmp is not null and led is not null, 'a Temple and the LED tealight exist';
   -- Make sure there is at least one LED on hand for the "1 Temple" case.
-  insert into inventory_txn (txn_at, item_id, location_id, qty, unit_cost, ext_cost, source_type, note)
-  values (now(), led, (select id from locations where code = 'PRINT_FARM'), 5, 0.40, 2.00, 'adjustment', 'lead_time_check');
+  insert into inventory_txn (txn_at, item_id, location_id, qty, unit_cost, source_type, note)
+  values (now(), led, (select id from locations where code = 'PRINT_FARM'), 5, 0.40, 'adjustment', 'lead_time_check');
   select coalesce(sum(t.qty), 0) into have from inventory_txn t join locations l on l.id = t.location_id
    where t.item_id = led and l.is_sellable;
 
