@@ -543,3 +543,13 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .pattern-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 1rem; }
 .toolbar.mrp-filters { align-items: center; }
+
+/* POS tiles: the whole tile is clickable; bigger color buttons */
+.pos-tile { cursor: pointer; user-select: none; }
+.pos-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.pos-tile.choosing { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(46, 196, 182, 0.35); }
+.pos-tile.added { border-color: #17714f; }
+.pos-tile .chip { font-size: 0.82rem; padding: 0.3rem 0.65rem; }
+.pos-tile.choosing .chip { background: var(--teal); border-color: var(--teal); color: var(--navy); font-weight: 600; }
+.pos-tile .chip.just-added { background: #dcf5ef; border-color: #17714f; color: #17714f; }
+.pos-pick { color: var(--navy-2); }
