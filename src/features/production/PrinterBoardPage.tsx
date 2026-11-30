@@ -79,6 +79,10 @@ function queueOrder(jobs: Job[]): Job[] {
  * moves the order to "in progress" exactly like "Issue components & start".
  */
 async function startOn(job: Job, printerId: string) {
+  // The board can be a moment behind: make sure the print is still waiting, or
+  // assign_printer would MOVE a print that already started to this printer.
+  const now = unwrap<{ status: string } | null>(await db().from('production_orders').select('status').eq('id', job.id).maybeSingle());
+  if (now?.status !== 'planned') throw new Error(`${job.mo_no} already started (status: ${now?.status ?? 'unknown'}).`);
   await rpc('assign_printer', { p_mo_id: job.id, p_printer_id: printerId });
   await rpc('issue_production_order', { p_mo_id: job.id, p_at: new Date().toISOString() });
 }
@@ -111,11 +115,24 @@ export function PrinterBoardPage() {
   // Prints that could not start (usually missing parts or filament). Auto-start skips
   // them so it does not retry every refresh; a manual click always tries again.
   const failed = useRef(new Set<string>());
+  // Prints started from this page that the board has not caught up with yet
+  // (job id -> printer id), so the same print is never offered twice.
+  const [started, setStarted] = useState<Record<string, string>>({});
+  // Printer chosen for each waiting print in the queue table.
+  const [rowPrinter, setRowPrinter] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!data) return;
+    setStarted((s) => {
+      const keep = Object.entries(s).filter(([id]) => data.jobs.some((j) => j.id === id && j.status === 'planned'));
+      return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep);
+    });
+  }, [data]);
 
   const activePrinters = (data?.printers ?? []).filter((p) => p.is_active);
   const runningJobs = (data?.jobs ?? []).filter((j) => j.status === 'in_progress');
-  const queuedJobs = queueOrder((data?.jobs ?? []).filter((j) => j.status === 'planned'));
-  const idlePrinters = activePrinters.filter((p) => !runningJobs.some((j) => j.printer_id === p.id));
+  const queuedJobs = queueOrder((data?.jobs ?? []).filter((j) => j.status === 'planned' && !started[j.id]));
+  const takenNow = new Set(Object.values(started));
+  const idlePrinters = activePrinters.filter((p) => !takenNow.has(p.id) && !runningJobs.some((j) => j.printer_id === p.id));
 
   /** Fill the given printers with the next prints in the queue. */
   async function fill(printers: Printer[], jobs: Job[], skipFailed: boolean) {
@@ -129,6 +146,7 @@ export function PrinterBoardPage() {
         try {
           await startOn(j, p.id);
           failed.current.delete(j.id);
+          setStarted((s) => ({ ...s, [j.id]: p.id }));
           out.push({ ok: true, text: `${j.mo_no} (${j.item?.name ?? 'print'}) started on ${p.name}.` });
           break;
         } catch (e) {
@@ -193,7 +211,7 @@ export function PrinterBoardPage() {
       {error && <ErrorNotice message={error} />}
       {data && (() => {
         const running = data.jobs.filter((j) => j.status === 'in_progress');
-        const queued = data.jobs.filter((j) => j.status === 'planned');
+        const queued = queuedJobs;
         const queueHours = queued.reduce((s, j) => s + (j.plates * Number(j.item?.print_minutes ?? 60)) / 60, 0);
         const busyCount = data.printers.filter((p) => running.some((j) => j.printer_id === p.id)).length;
         return (
@@ -215,7 +233,7 @@ export function PrinterBoardPage() {
                     </div>
                     <div className="muted small">{p.model}</div>
                     {jobs.length === 0 && <p className="muted">No print running.</p>}
-                    {jobs.length === 0 && p.is_active && (
+                    {jobs.length === 0 && idlePrinters.some((x) => x.id === p.id) && (
                       <button
                         className="btn"
                         disabled={busy || queuedJobs.length === 0}
@@ -281,7 +299,7 @@ export function PrinterBoardPage() {
                     <tr><th>Order</th><th>Item</th><th className="num">Plates</th><th className="num">Print hours</th><th>Due</th><th /></tr>
                   </thead>
                   <tbody>
-                    {queueOrder(queued).map((j) => (
+                    {queued.map((j) => (
                       <tr key={j.id}>
                         <td><Link to={`/production/${j.id}`}>{j.mo_no}</Link>{j.so_id && <span className="badge">for an order</span>}</td>
                         <td>{j.item?.name}</td>
@@ -289,14 +307,29 @@ export function PrinterBoardPage() {
                         <td className="num">{((j.plates * Number(j.item?.print_minutes ?? 60)) / 60).toFixed(1)}</td>
                         <td>{j.due_date ?? '—'}</td>
                         <td className="num">
-                          <button
-                            className="btn small"
-                            disabled={busy || idlePrinters.length === 0}
-                            title={idlePrinters.length === 0 ? 'Every printer is busy' : `Start on ${idlePrinters[0].name}`}
-                            onClick={() => fill([idlePrinters[0]], [j], false)}
-                          >
-                            {idlePrinters.length === 0 ? 'All busy' : `Start on ${idlePrinters[0].name}`}
-                          </button>
+                          {idlePrinters.length === 0 ? (
+                            <span className="muted small">All printers busy</span>
+                          ) : (
+                            <div className="start-on">
+                              <select
+                                aria-label={`Printer for ${j.mo_no}`}
+                                value={idlePrinters.some((p) => p.id === rowPrinter[j.id]) ? rowPrinter[j.id] : idlePrinters[0].id}
+                                onChange={(e) => setRowPrinter((r) => ({ ...r, [j.id]: e.target.value }))}
+                              >
+                                {idlePrinters.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                              </select>
+                              <button
+                                className="btn small"
+                                disabled={busy}
+                                onClick={() => {
+                                  const pid = idlePrinters.some((p) => p.id === rowPrinter[j.id]) ? rowPrinter[j.id] : idlePrinters[0].id;
+                                  void fill(idlePrinters.filter((p) => p.id === pid), [j], false);
+                                }}
+                              >
+                                Start
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}

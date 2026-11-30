@@ -553,3 +553,5 @@ fieldset.db-switch .choice.selected { font-weight: 700; }
 .pos-tile.choosing .chip { background: var(--teal); border-color: var(--teal); color: var(--navy); font-weight: 600; }
 .pos-tile .chip.just-added { background: #dcf5ef; border-color: #17714f; color: #17714f; }
 .pos-pick { color: var(--navy-2); }
+.start-on { display: inline-flex; gap: 0.35rem; align-items: center; }
+.start-on select { padding: 0.25rem 0.4rem; font-size: 0.82rem; }
