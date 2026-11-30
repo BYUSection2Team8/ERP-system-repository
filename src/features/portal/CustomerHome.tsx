@@ -193,6 +193,7 @@ function ProductCard({
   const inCart = cartQty(v.item_id);
   return (
     <div className="product-card">
+      <ProductPhoto item={{ name: family.name, product_family: family.key, sku: v.sku }} size={200} className="product-card-photo" />
       <h3>{family.name}</h3>
       <div className="price">{money(v.price)}</div>
       {family.variants.length > 1 && (
