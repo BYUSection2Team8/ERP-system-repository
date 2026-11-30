@@ -366,6 +366,18 @@ label.inline { flex-direction: row; align-items: center; gap: 0.4rem; font-weigh
 .table.mrp tr.mrp-first td { border-top: 2px solid var(--border); }
 .table.mrp td.mrp-item { white-space: normal; min-width: 180px; vertical-align: top; background: #fafbfd; position: sticky; left: 0; z-index: 1; }
 .table.mrp thead th:first-child { position: sticky; left: 0; z-index: 2; }
+/* Textbook MRP record: one bordered grid per item */
+.mrp-record { margin-bottom: 1rem; }
+.table.mrp-book { border-collapse: collapse; }
+.table.mrp-book th, .table.mrp-book td { border: 1px solid #c9d3e0; white-space: nowrap; padding: 0.4rem 0.6rem; }
+.table.mrp-book thead th { background: #eef3f9; color: var(--navy); vertical-align: bottom; }
+.table.mrp-book th.mrp-book-item { text-align: left; font-size: 1rem; min-width: 230px; }
+.table.mrp-book td:first-child { min-width: 230px; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+.table.mrp-book thead th:first-child { position: sticky; left: 0; z-index: 2; }
+.table.mrp-book tr.mrp-book-fact td { background: #f7f9fc; color: var(--navy-2); font-weight: 500; padding-top: 0.25rem; padding-bottom: 0.25rem; }
+.table.mrp-book tr.mrp-book-sub td { color: var(--muted); font-size: 0.85rem; }
+.table.mrp-book tr.mrp-book-strong td { background: #f3faf8; font-weight: 500; }
+.table.mrp-book td.num { min-width: 90px; }
 .btn.link.small { padding: 0; font-size: 0.8rem; }
 .rating { display: inline-block; min-width: 4.5rem; text-align: center; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 99px; }
 .rating.keep { background: #dcf5ef; color: #17714f; }
