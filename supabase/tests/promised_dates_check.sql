@@ -74,6 +74,8 @@ begin
     format('saved promise %s, expected %s', (select need_date from sales_orders where id = so), q500->>'need_date');
 end $$;
 reset role;
+-- Back to no login (trusted), as the other checks run staff steps.
+select set_config('request.jwt.claims', '', true);
 
 -- Staff: no need date -> the promise; a need date that is sent wins.
 do $$
