@@ -1,5 +1,5 @@
 -- =============================================================================
--- promised_dates_check.sql — we promise the ready date (036). ROLLED BACK.
+-- promised_dates_check.sql — we promise the ready date (036, 037). ROLLED BACK.
 -- Success = "PROMISED DATES CHECKS PASSED".
 --   * printer queue: more planned plates push the date out (queue_days)
 --   * shipped: arrive_date = ship date + 1 + transit days; pickup has none
@@ -8,6 +8,7 @@
 --     and the saved order keeps the promise
 --   * staff: an order without a need date gets the promise; one that is sent wins
 --   * MRP: start-by = need date - printing time for the planned plates (big runs start earlier)
+--   * 037: a promised order is backordered even when the queue pushes it out; a chosen far-out date is not
 -- =============================================================================
 begin;
 
@@ -110,6 +111,37 @@ begin
   assert b.lead_days = _mrp_lead(coalesce(i.lead_time_days, 0), b.planned_plates, i.print_minutes)
      and b.start_by = b.need_date - b.lead_days, format('MRP lead = printing time: %s', row_to_json(b));
   assert b.lead_days > coalesce(i.lead_time_days, 0), format('%s plates take longer than %s days', b.planned_plates, i.lead_time_days);
+end $$;
+
+-- 037: with a busy printer queue the promise is past the backorder window, but a
+-- promised order is still due: it shows as backordered and counts as committed.
+do $$
+declare
+  cust uuid := (select id from customers where email = 'promise.test@example.com');
+  air  uuid := (select id from items where sku = 'AIR-MC');
+  pr   int := greatest(coalesce(public.setting_num('printer_count'), 1), 1)::int;
+  so   uuid;
+begin
+  -- Out of stock everywhere, and a month of planned plates on every printer.
+  insert into inventory_txn (txn_at, item_id, location_id, qty, unit_cost, source_type, note)
+  select now(), air, x.location_id, -x.q, 0, 'adjustment', 'promised_dates_check'
+    from (select location_id, sum(qty) as q from inventory_txn where item_id = air group by location_id having sum(qty) > 0) x;
+  insert into production_orders (item_id, qty_planned, plates, location_id, output_location_id, status)
+  values ((select id from items where sku = 'DRG-RED'), 1, ceil(30 * 1440 * pr / 69.0)::int,
+          (select id from locations where code = 'PRINT_FARM'), (select id from locations where code = 'PRINT_FARM'), 'planned');
+
+  so := create_sales_order(jsonb_build_object('customer_id', cust, 'fulfillment_method', 'ship', 'ship_state', 'UT',
+          'lines', jsonb_build_array(jsonb_build_object('item_id', air, 'qty', 1))));
+  assert (select need_date_promised from sales_orders where id = so), 'marked as a promised date';
+  assert (select need_date from sales_orders where id = so) > current_date + 10,
+    format('the queue pushes the promise out: %s', (select need_date from sales_orders where id = so));
+  assert (select qty_backordered from v_backorders where so_id = so) = 1, 'a promised order is backordered even when far out';
+
+  -- A need date someone chose keeps the 031 rule (far out = not due yet).
+  so := create_sales_order(jsonb_build_object('customer_id', cust, 'fulfillment_method', 'ship', 'ship_state', 'UT',
+          'need_date', (current_date + 90)::text, 'lines', jsonb_build_array(jsonb_build_object('item_id', air, 'qty', 1))));
+  assert not (select need_date_promised from sales_orders where id = so), 'a chosen date is not a promise';
+  assert not exists (select 1 from v_backorders where so_id = so), 'a chosen far-out date is not due yet';
 end $$;
 
 do $$ begin raise notice 'PROMISED DATES CHECKS PASSED'; end $$;
