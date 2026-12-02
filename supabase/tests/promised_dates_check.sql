@@ -1,5 +1,5 @@
 -- =============================================================================
--- promised_dates_check.sql — we promise the ready date (036, 037). ROLLED BACK.
+-- promised_dates_check.sql — we promise the ready date (036, 037, 038). ROLLED BACK.
 -- Success = "PROMISED DATES CHECKS PASSED".
 --   * printer queue: more planned plates push the date out (queue_days)
 --   * shipped: arrive_date = ship date + 1 + transit days; pickup has none
@@ -9,6 +9,7 @@
 --   * staff: an order without a need date gets the promise; one that is sent wins
 --   * MRP: start-by = need date - printing time for the planned plates (big runs start earlier)
 --   * 037: a promised order is backordered even when the queue pushes it out; a chosen far-out date is not
+--   * 038: a custom print order (ready date from the quote) is promised, backordered and tracks as queued
 -- =============================================================================
 begin;
 
@@ -142,6 +143,15 @@ begin
           'need_date', (current_date + 90)::text, 'lines', jsonb_build_array(jsonb_build_object('item_id', air, 'qty', 1))));
   assert not (select need_date_promised from sales_orders where id = so), 'a chosen date is not a promise';
   assert not exists (select 1 from v_backorders where so_id = so), 'a chosen far-out date is not due yet';
+
+  -- 038: a custom print order's ready date is a promise too (the month of queue above is still planned).
+  so := create_custom_print_order(jsonb_build_object('customer_id', cust, 'name', 'Promise lamp', 'print_hours', 2,
+          'grams', 50, 'color', 'blue', 'assembly_minutes', 10, 'qty', 2, 'fulfillment_method', 'pickup'));
+  assert (select need_date_promised from sales_orders where id = so), 'custom order marked as promised';
+  assert (select need_date from sales_orders where id = so) > current_date + 10,
+    format('the queue pushes the custom ready date out: %s', (select need_date from sales_orders where id = so));
+  assert (select sum(qty_backordered) from v_backorders where so_id = so) = 2, 'custom order is backordered';
+  assert track_order((select tracking_token from sales_orders where id = so))->>'stage' = 'queued', 'custom order tracks as queued';
 end $$;
 
 do $$ begin raise notice 'PROMISED DATES CHECKS PASSED'; end $$;
