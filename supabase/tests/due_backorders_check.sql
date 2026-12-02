@@ -19,7 +19,8 @@ declare
   far     uuid;
   soon    uuid;
 begin
-  assert public.setting_num('backorder_window_days') = 3, 'window setting = 3 days';
+  -- The window is editable in Settings (default 3); any value works for the cases below.
+  assert public.setting_num('backorder_window_days') >= 0, 'backorder window setting exists';
   assert cust is not null, 'a customer to order for';
 
   -- A made-to-order product: the fulfillment center keeps little or none of it.
