@@ -10,7 +10,7 @@ import { useAuth } from '../auth/AuthProvider';
 import type { DiscountType } from '../../lib/types';
 import { StatusBadge, TotalsTable, discountNames, paymentLabels } from '../sales/salesShared';
 import { TrackingCard } from '../tracking/TrackingCard';
-import { customerBreakdown } from '../inventory/availableDates';
+import { customerBreakdown, promiseBreakdown } from '../inventory/availableDates';
 import { trackingUrl } from '../tracking/tracking';
 import { QuoteFields, QuoteResult, emptyQuoteForm, quotePayload, useCustomQuote, type QuoteForm } from '../quotes/quoteShared';
 import { ProductPhoto } from '../../app/ProductPhoto';
@@ -247,7 +247,6 @@ function Cart({
   // Pickup (default) or shipped from the Fulfillment center (035).
   const [method, setMethod] = useState<'pickup' | 'ship'>('pickup');
   const [shipState, setShipState] = useState(customerState);
-  const [needDate, setNeedDate] = useState('');
   const [promoInput, setPromoInput] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const [notes, setNotes] = useState('');
@@ -257,7 +256,7 @@ function Cart({
   const valid = lines.filter((l) => variants.has(l.item_id));
   const payload =
     canOrder && loc && valid.length > 0
-      ? { fulfillment_method: method, ship_state: method === 'ship' ? shipState.trim().toUpperCase() : null, location_id: loc.id, lines: valid.map((l) => ({ item_id: l.item_id, qty: l.qty })), need_date: needDate || null, notes: notes || null, promo_code: promoCode || null }
+      ? { fulfillment_method: method, ship_state: method === 'ship' ? shipState.trim().toUpperCase() : null, location_id: loc.id, lines: valid.map((l) => ({ item_id: l.item_id, qty: l.qty })), notes: notes || null, promo_code: promoCode || null }
       : null;
   const { quote, error, pricing } = usePortalQuote(payload);
 
@@ -284,11 +283,9 @@ function Cart({
       </>
     );
   }
-  const latest = valid.reduce<string | null>((m, l) => {
-    const r = loc ? variants.get(l.item_id)?.at.get(loc.id) : undefined;
-    const d = r && l.qty > Number(r.qty_available) ? r.est_available_date : null;
-    return d && (!m || d > m) ? d : m;
-  }, null);
+  // We promise the date (036): quantity, parts and the printer queue are counted.
+  const promised = new Map((quote?.promise ?? []).map((p) => [p.item_id, p]));
+  const latest = quote?.promise && quote.promise.some((p) => !p.in_stock) ? quote.need_date : null;
   return (
     <>
       <h1>Your cart</h1>
@@ -336,15 +333,17 @@ function Cart({
                   const r = loc ? v.at.get(loc.id) : undefined;
                   const avail = Number(r?.qty_available ?? 0);
                   const short = l.qty > avail;
+                  const p = promised.get(l.item_id);
                   return (
                     <tr key={l.item_id}>
                       <td>
                         {v.name}
                         <div className={`small ${short ? 'bad' : 'muted'}`}>
-                          {short
-                            ? `${avail > 0 ? `${avail} on the shelf; the rest` : v.stocking_policy === 'make_to_order' ? 'Printed for you,' : 'Restocking,'} ready about ${date(r?.est_available_date)}${v.when ? ` (${customerBreakdown(v.when)})` : ''}`
-                            : `${avail} available here`}
+                          {!short
+                            ? `${avail} available here`
+                            : `${avail > 0 ? `${avail} on the shelf; the rest` : v.stocking_policy === 'make_to_order' ? 'Printed for you,' : 'Restocking,'} ready about ${p ? date(p.date) : '…'}`}
                         </div>
+                        {short && p && !p.in_stock && <div className="small muted">{promiseBreakdown(p)}</div>}
                       </td>
                       <td className="num">{money(v.price)}</td>
                       <td className="num">
@@ -377,10 +376,6 @@ function Cart({
             </table>
           </div>
           <div className="form-row">
-            <label>
-              Need it by (optional)
-              <input type="date" value={needDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setNeedDate(e.target.value)} />
-            </label>
             <label className="grow">
               Note for the shop (optional)
               <input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} placeholder="Gift wrap, pickup time…" />
@@ -431,11 +426,21 @@ function Cart({
           )}
           <p className="small">
             {method === 'ship' ? (
-              <>Ships to <strong>{shipState || 'your state'}</strong> from our fulfillment center{latest ? <>, about <strong>{date(latest)}</strong> once everything is made</> : ''}. Shipping is added above.</>
+              <>
+                Ships to <strong>{shipState || 'your state'}</strong> from our fulfillment center.{' '}
+                {quote && (
+                  <>
+                    Ships about <strong>{date(quote.need_date)}</strong>
+                    {quote.arrive_date && <> · arrives about <strong>{date(quote.arrive_date)}</strong></>}
+                    {latest ? ' (once everything is made)' : ''}.{' '}
+                  </>
+                )}
+                Shipping is added above.
+              </>
             ) : (
               <>
                 Pick up at <strong>{loc?.name}</strong>
-                {latest ? <>, ready about <strong>{date(latest)}</strong> (we will have everything then).</> : ', ready now: everything is on the shelf.'}
+                {!quote ? '.' : latest ? <>, ready about <strong>{date(latest)}</strong> (we will have everything then).</> : ', ready now: everything is on the shelf.'}
               </>
             )}
           </p>
@@ -450,8 +455,20 @@ function Cart({
 }
 
 // ---------------------------------------------------------------------------
-function customerStatus(status: string, backordered: boolean, latest: string | null, where: string, method = 'pickup'): string {
-  if (status === 'placed' && method === 'ship') return backordered ? `Being made / restocked: ships about ${date(latest)}.` : 'In stock: we are packing it to ship.';
+/** Shipped: arrives about ship date + 1 (packing) + transit days, as on the tracking page. */
+function arriveAbout(ship: string | null, transitDays: number): string {
+  if (!ship) return '';
+  const d = new Date(`${ship}T12:00:00`);
+  d.setDate(d.getDate() + 1 + transitDays);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return ` · arrives about ${date(iso)}`;
+}
+
+function customerStatus(status: string, backordered: boolean, latest: string | null, where: string, method = 'pickup', transitDays = 3): string {
+  if (status === 'placed' && method === 'ship')
+    return backordered
+      ? `Being made / restocked: ships about ${date(latest)}${arriveAbout(latest, transitDays)}.`
+      : 'In stock: we are packing it to ship.';
   if (status === 'placed') return backordered ? `Being made / restocked: ready for pickup about ${date(latest)} at ${where}.` : `Ready for pickup at ${where}. We are holding it for you.`;
   if (status === 'fulfilled') return method === 'ship' ? 'Shipped.' : 'Picked up.';
   if (status === 'closed') return 'Complete. Thank you!';
@@ -497,7 +514,8 @@ function MyOrders() {
       {data &&
         data.orders.map((o) => {
           const bo = data.backorders.filter((b) => b.so_id === o.id);
-          const latest = bo.reduce<string | null>((m, b) => (b.est_available_date && (!m || b.est_available_date > m) ? b.est_available_date : m), null);
+          // The date we promised when the order was placed (036), else the live estimate.
+          const latest = o.need_date ?? bo.reduce<string | null>((m, b) => (b.est_available_date && (!m || b.est_available_date > m) ? b.est_available_date : m), null);
           const where = data.locationName.get(o.location_id) ?? '';
           return (
             <div key={o.id} className={`card spaced ${o.id === placed ? 'highlight' : ''}`}>
@@ -516,7 +534,7 @@ function MyOrders() {
                 )}
                 </div>
               </div>
-              <p className="small" style={{ margin: '0 0 0.5rem' }}>{customerStatus(o.status, bo.length > 0, latest, where, o.fulfillment_method)}</p>
+              <p className="small" style={{ margin: '0 0 0.5rem' }}>{customerStatus(o.status, bo.length > 0, latest, where, o.fulfillment_method, data.transitDays)}</p>
               <div className="detail-grid">
                 <table className="table">
                   <tbody>
@@ -526,7 +544,7 @@ function MyOrders() {
                         <tr key={l.id}>
                           <td>
                             {data.itemName.get(l.item_id) ?? 'Item'}
-                            {b && <div className="small bad">{Number(b.qty_backordered)} waiting · about {date(b.est_available_date)}{data.dates.get(b.item_id) && ` (${customerBreakdown(data.dates.get(b.item_id))})`}</div>}
+                            {b && <div className="small bad">{Number(b.qty_backordered)} being made or restocked</div>}
                             {Number(l.qty_returned) > 0 && <div className="small muted">{Number(l.qty_returned)} returned</div>}
                           </td>
                           <td className="num">× {Number(l.qty)}</td>

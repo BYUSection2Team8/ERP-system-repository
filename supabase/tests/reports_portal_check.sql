@@ -181,8 +181,8 @@ begin
       jsonb_build_object('location_id', ids->>'campus', 'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 1.5))),
       jsonb_build_object('location_id', ids->>'campus', 'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 'abc'))),
       jsonb_build_object('location_id', ids->>'campus', 'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 100000))),
-      jsonb_build_object('location_id', ids->>'campus', 'lines', jsonb_build_array(jsonb_build_object('item_id', 'not-a-uuid', 'qty', 1))),
-      jsonb_build_object('location_id', ids->>'campus', 'need_date', '2000-01-01', 'lines', jsonb_build_array(jsonb_build_object('item_id', ids->>'fg', 'qty', 1)))
+      jsonb_build_object('location_id', ids->>'campus', 'lines', jsonb_build_array(jsonb_build_object('item_id', 'not-a-uuid', 'qty', 1)))
+      -- (a past need_date is no longer refused: since 036 the portal ignores it and promises a date)
   )) loop
     v_ok := false;
     begin

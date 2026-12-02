@@ -1,6 +1,7 @@
 import { db, unwrap } from '../../lib/db';
 import { date } from '../../lib/format';
 import { useLiveQuery } from '../../lib/useLiveQuery';
+import type { PromiseLine } from '../../lib/types';
 
 /** How an estimated available date was reached (_available_date_info, 027). */
 export interface DateInfo {
@@ -104,6 +105,8 @@ export interface LeadTime {
   printers?: number;
   print_days?: number;
   wait_days?: number;
+  /** Days of printing already planned or running ahead of this (036). */
+  queue_days?: number;
   parts?: LeadTimePart[];
   po_no?: string;
   lead_days?: number;
@@ -183,7 +186,8 @@ export function LeadTimePanel({
               </div>
               {t && t.kind === 'make' && (
                 <div className="muted small">
-                  {(t.parts ?? []).length === 0 ? 'Parts on hand' : `Waiting on parts ${days(t.wait_days)}`} + printing {days(t.print_days)}
+                  {(t.parts ?? []).length === 0 ? 'Parts on hand' : `Waiting on parts ${days(t.wait_days)}`}
+                  {(t.queue_days ?? 0) > 0 && `, printer queue ${days(t.queue_days)} (the longer one counts)`} + printing {days(t.print_days)}
                   {' '}({t.plates} plate{t.plates === 1 ? '' : 's'} on {t.printers} printer{t.printers === 1 ? '' : 's'}
                   {!makeAll && Number(t.on_hand) > 0 ? `; ${t.on_hand} already in stock` : ''})
                   {(t.parts ?? []).map((p) => (
@@ -202,4 +206,24 @@ export function LeadTimePanel({
       </ul>
     </div>
   );
+}
+
+/**
+ * How a promised date (036) is made up, in words a customer may see, e.g.
+ * "480 to print (480 plates on 4 printers): printers busy with earlier orders 2 days + printing 6 days".
+ */
+export function promiseBreakdown(p: PromiseLine | undefined): string {
+  if (!p) return '';
+  if (p.in_stock) return 'on the shelf';
+  if (p.plates == null) return `restocking: ${days(p.print_days)}`;
+  const wait = p.wait_days ?? 0;
+  const queue = p.queue_days ?? 0;
+  const start =
+    wait <= 0 && queue <= 0
+      ? ''
+      : wait >= queue
+        ? `waiting on parts ${days(wait)} + `
+        : `printers busy with earlier orders ${days(queue)} + `;
+  const made = Number(p.make_units ?? p.qty);
+  return `${made} to print (${p.plates} plate${p.plates === 1 ? '' : 's'} on ${p.printers} printer${p.printers === 1 ? '' : 's'}): ${start}printing ${days(p.print_days)}`;
 }
