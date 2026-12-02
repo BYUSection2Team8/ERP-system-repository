@@ -46,7 +46,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 
 do $$
 declare
-  v_today date := public._local_date(now());
+  v_today date := current_date;  -- customers cannot call _local_date; any future date works below
   v_cp  uuid := (select id from locations where code = 'CAMPUS');
   drg   uuid := (select id from items where sku = 'DRG-RED');
   q1    jsonb;
@@ -60,7 +60,7 @@ begin
   assert (q500->>'need_date')::date = (q500->'promise'->0->>'date')::date, 'need_date = the latest line date';
   assert q500->'arrive_date' = 'null'::jsonb, 'pickup: no arrival date';
   qs := portal_quote_order(jsonb_build_object('fulfillment_method', 'ship', 'lines', jsonb_build_array(jsonb_build_object('item_id', drg, 'qty', 500))));
-  assert (qs->>'arrive_date')::date = (qs->>'need_date')::date + 1 + public.setting_num('transit_days_estimate')::int,
+  assert (qs->>'arrive_date')::date = (qs->>'need_date')::date + 1 + (select value::numeric::int from settings where key = 'transit_days_estimate'),
     format('ship: arrives = ship date + 1 + transit: %s / %s', qs->>'need_date', qs->>'arrive_date');
   assert (q500->>'need_date')::date > (q1->>'need_date')::date,
     format('500 Dragons take longer than 1: %s vs %s', q500->>'need_date', q1->>'need_date');
