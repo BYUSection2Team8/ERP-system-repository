@@ -126,14 +126,17 @@ export interface PortalBackorder {
 
 async function loadOrders() {
   const c = db();
-  const [orders, backorders, items, locations] = await Promise.all([
+  const [orders, backorders, items, locations, transit] = await Promise.all([
     c.from('sales_orders').select('*, sales_order_lines(*)').order('order_date', { ascending: false }).limit(100).then(unwrap<PortalOrder[]>),
     c.rpc('portal_order_backorders').then(unwrap<PortalBackorder[]>),
     c.from('items').select('id, name, sku').then(unwrap<{ id: string; name: string; sku: string }[]>),
     c.from('locations').select('id, name').then(unwrap<{ id: string; name: string }[]>),
+    c.from('settings').select('value').eq('key', 'transit_days_estimate').maybeSingle().then(unwrap<{ value: string } | null>),
   ]);
   return {
     orders,
+    /** Shipping transit days (estimate): arrival = ship date + 1 + this, as on the tracking page. */
+    transitDays: Number(transit?.value ?? 3) || 3,
     backorders,
     dates: await loadCustomerDates(backorders.map((b) => b.item_id)),
     itemName: new Map(items.map((i) => [i.id, i.name])),

@@ -136,6 +136,9 @@ jobs:
       - name: Portal shipping (035)
         run: bash supabase/tests/run_sql.sh supabase/tests/portal_shipping_check.sql
 
+      - name: Promised ready dates (036)
+        run: bash supabase/tests/run_sql.sh supabase/tests/promised_dates_check.sql
+
       # Last on this database: the website's "Reseed data through yesterday" wipes and
       # regenerates everything, then the data checks run again on the new history.
       - name: Reseed through yesterday (website button), then re-check

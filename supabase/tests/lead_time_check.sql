@@ -40,7 +40,8 @@ begin
   assert (p->>'need')::numeric = have + 5 and (p->>'have')::numeric = have and (p->>'short')::numeric = 5,
     format('need / have / short: %s', p);
   assert (r->>'wait_days')::int >= (p->>'date')::date - v_today, 'waits at least for the LED tealight';
-  assert (r->>'date')::date = v_today + (r->>'wait_days')::int + (r->>'print_days')::int, 'date = today + wait + production';
+  assert (r->>'date')::date = v_today + greatest((r->>'wait_days')::int, coalesce((r->>'queue_days')::int, 0)) + (r->>'print_days')::int,
+    'date = today + max(wait, printer queue) + production';
 
   -- One Temple: one LED is enough.
   r := lead_time_for_qty(tmp, 1, true);

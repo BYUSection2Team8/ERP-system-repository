@@ -153,6 +153,21 @@ export interface SalesOrderLine {
   qty_returned: number;
 }
 
+/** One line's promised date (036 _with_promise). */
+export interface PromiseLine {
+  item_id: string;
+  qty: number;
+  date: string;
+  in_stock: boolean;
+  on_hand?: number | null;
+  make_units?: number | null;
+  plates?: number | null;
+  printers?: number | null;
+  wait_days?: number | null;
+  queue_days?: number | null;
+  print_days?: number | null;
+}
+
 /** What quote_sales_order returns: the order priced but not saved. */
 export interface Quote {
   promo_code?: string | null;
@@ -174,7 +189,12 @@ export interface Quote {
   shipping_amount: number;
   tax_amount: number;
   total: number;
+  /** Pickup / ship orders: the promised ready date (036); else the requested date or today. */
   need_date: string;
+  /** Per line: when it can be ready (036). Days only, safe for customers. Empty for counter sales. */
+  promise?: PromiseLine[];
+  /** Shipped orders: arrives about need_date + 1 + transit days (036). */
+  arrive_date?: string | null;
   customer_email: string | null;
   is_byu: boolean;
   terms_days: number;

@@ -3,6 +3,7 @@ import { FixLinks } from '../../app/ErrorFix';
 import { useNavigate } from 'react-router-dom';
 import { ErrorNotice, Loading, PageHeader } from '../../app/ui';
 import { errorMessage, rpc } from '../../lib/db';
+import { date } from '../../lib/format';
 import type { FulfillmentMethod, Item, PaymentMethod } from '../../lib/types';
 import { ScanItemInput } from '../barcodes/ScanItemInput';
 import { useInventoryData } from '../inventory/useInventoryData';
@@ -24,7 +25,8 @@ import {
 /**
  * Create a sales order (status Order placed). Nothing leaves stock until the
  * order is fulfilled; lines that stock can't cover show up as backorders, and
- * the order's need date drives MRP.
+ * the order's promised date (set by the database from quantity, parts and the
+ * printer queue, 036) drives MRP.
  */
 export function NewSalesOrderPage() {
   const navigate = useNavigate();
@@ -35,7 +37,6 @@ export function NewSalesOrderPage() {
   const [method, setMethod] = useState<Exclude<FulfillmentMethod, 'counter'>>('ship');
   const [locationId, setLocationId] = useState('');
   const [shipState, setShipState] = useState('');
-  const [needDate, setNeedDate] = useState('');
   const [payment, setPayment] = useState<PaymentMethod>('card');
   const [email, setEmail] = useState('');
   const [notes, setNotes] = useState('');
@@ -77,7 +78,6 @@ export function NewSalesOrderPage() {
           fulfillment_method: method,
           location_id: locationId,
           ship_state: method === 'ship' ? shipState.trim().toUpperCase() || null : null,
-          need_date: needDate || null,
           payment_method: payment,
           customer_email: email.trim() || null,
           notes: notes.trim() || null,
@@ -165,11 +165,15 @@ export function NewSalesOrderPage() {
                 <input value={shipState} maxLength={2} onChange={(e) => setShipState(e.target.value)} placeholder="UT" className="state-input" />
               </label>
             )}
-            <label>
-              Needed by
-              <input type="date" value={needDate} onChange={(e) => setNeedDate(e.target.value)} />
-            </label>
           </div>
+          {quote && (
+            <div className="picked small">
+              {method === 'ship' ? 'Ships about ' : 'Ready for pickup about '}
+              <strong>{date(quote.need_date)}</strong>
+              {quote.arrive_date && <> · arrives about <strong>{date(quote.arrive_date)}</strong></>}
+              <span className="muted"> · promised to the customer; worked out from quantity, parts and the printer queue</span>
+            </div>
+          )}
           <label>
             Add items
             <ScanItemInput items={sellable} onPick={(item) => setLines((ls) => addToCart(ls, item))} />

@@ -35,6 +35,7 @@ checks=(
   supabase/tests/reorder_due_check.sql
   supabase/tests/lead_time_check.sql
   supabase/tests/portal_shipping_check.sql
+  supabase/tests/promised_dates_check.sql
   supabase/tests/patterns_check.sql
 )
 
